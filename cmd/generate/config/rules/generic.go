@@ -42,6 +42,13 @@ func GenericCredential() *config.Rule {
 				// Ideally we would want to ensure the secret contains both numbers and alphabetical characters, not just alphabetical characters.
 				Regexes: []*regexp.Regexp{
 					regexp.MustCompile(`^[a-zA-Z_.-]+$`),
+					// Lowercase snake_case identifiers (e.g. versioned API
+					// model names like api_v3_order_items) are not secrets,
+					// even when later segments contain digits. The first
+					// segment must be all letters, so random secrets with
+					// digits early on are not allowlisted.
+					// https://github.com/gitleaks/gitleaks/issues/2384
+					regexp.MustCompile(`^[a-z]+(_[a-z0-9]+)+$`),
 				},
 			},
 			{
@@ -173,6 +180,12 @@ _LIBCPP_CONSTEXPR_AFTER_CXX11 `,
 		`[DEBUG]		org.neo4j.neo4j-graphdb-api:jar:3.5.12:test`,
 		`apiUrl=apigee.corpint.com`,
 		`X-API-Name": "NRG0-Hermes-INTERNAL-API",`,
+		// Comma-separated list of identifiers (e.g. CodeIgniter model
+		// loading): the second identifier must not be captured as if it
+		// were a secret value.
+		// https://github.com/gitleaks/gitleaks/issues/2384
+		`$this->load->model(['api_v3_clients', 'api_v3_order_items']);`,
+		`$this->load->model(['api_v2_users', 'api_v2_posts']);`,
 		// TODO: Jetbrains IML files (requires line-level allowlist).
 		// `<orderEntry type="library" scope="PROVIDED" name="Maven: org.apache.directory.api:api-asn1-api:1.0.0-M20" level="projcet" />`
 
