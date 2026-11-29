@@ -86,8 +86,7 @@ func GenericCredential() *config.Rule {
 						`|public[_.-]?token` +
 						`|(?:key|token)[_.-]?file` +
 						// Empty variables capturing the next line (e.g., .env files)
-						`|(?-i:(?:[A-Z_]+=\n[A-Z_]+=|[a-z_]+=\n[a-z_]+=)(?:\n|\z))` +
-						`|(?-i:(?:[A-Z.]+=\n[A-Z.]+=|[a-z.]+=\n[a-z.]+=)(?:\n|\z))` +
+						`|(?:[\w.-]+[ \t]*=[ \t]*\r?\n[ \t]*[\w.-]+[ \t]*=)` +
 						`)`),
 				},
 				StopWords: append(DefaultStopWords,
@@ -269,6 +268,8 @@ R5: Regulatory--21`,
 		`clientId = "73082700-1f09-405b-80d0-3131bfd6272d"`,
 		`GITHUB_API_KEY=
 DYNATRACE_API_KEY=`,
+		`QUESTIONNAIRE_DB_PASSWORD=
+QUESTIONNAIRE_DB_ENABLED=1`,
 		`snowflake.password=
 jdbc.snowflake.url=`,
 		`import { chain_Anvil1_Key, chain_Anvil2_Key } from '../blockchain-tests/pallets/supported-chains/consts';`,
