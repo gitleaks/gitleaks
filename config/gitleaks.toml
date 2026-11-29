@@ -654,6 +654,7 @@ keywords = [
 [[rules.allowlists]]
 regexes = [
     '''^[a-zA-Z_.-]+$''',
+    '''^[a-z]+(_[a-z0-9]+)+$''',
 ]
 [[rules.allowlists]]
 description = "Allowlist for Generic API Keys"
