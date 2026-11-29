@@ -2771,3 +2771,57 @@ func TestWindowsFileSeparator_RuleAllowlistPaths(t *testing.T) {
 		})
 	}
 }
+
+func TestEmptyEnvVariableFalsePositive(t *testing.T) {
+	d, err := NewDetectorDefaultConfig()
+	require.NoError(t, err)
+
+	fps := []struct {
+		name string
+		raw  string
+	}{
+		{
+			name: "issue 1828 reproduction",
+			raw:  "QUESTIONNAIRE_DB_PASSWORD=\nQUESTIONNAIRE_DB_ENABLED=1\n",
+		},
+		{
+			name: "crlf line endings",
+			raw:  "QUESTIONNAIRE_DB_PASSWORD=\r\nQUESTIONNAIRE_DB_ENABLED=1\r\n",
+		},
+		{
+			name: "spaces around assignment operator",
+			raw:  "QUESTIONNAIRE_DB_PASSWORD = \nQUESTIONNAIRE_DB_ENABLED = 1\n",
+		},
+		{
+			name: "lowercase env variables",
+			raw:  "db_password=\ndb_enabled=1\n",
+		},
+		{
+			name: "properties format with non-empty second variable",
+			raw:  "snowflake.password=\njdbc.snowflake.url=localhost:1234\n",
+		},
+		{
+			name: "consecutive empty variables",
+			raw:  "GITHUB_API_KEY=\nDYNATRACE_API_KEY=\n",
+		},
+	}
+
+	for _, tc := range fps {
+		t.Run(tc.name, func(t *testing.T) {
+			findings := d.Detect(Fragment{
+				Raw:      tc.raw,
+				FilePath: ".env.sample",
+			})
+			assert.Empty(t, findings, "expected empty environment variable example to not be detected as secret")
+		})
+	}
+
+	// Verify that real secrets on the next line or on the same line are still detected
+	t.Run("true positive on same line", func(t *testing.T) {
+		findings := d.Detect(Fragment{
+			Raw:      "QUESTIONNAIRE_DB_PASSWORD=CLOJARS_34bf0e88955ff5a1c328d6a7491acc4f48e865a7b8dd4d70a70749037443\n",
+			FilePath: ".env",
+		})
+		assert.NotEmpty(t, findings, "expected actual password to be detected")
+	})
+}
