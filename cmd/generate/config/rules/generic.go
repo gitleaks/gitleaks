@@ -72,6 +72,7 @@ func GenericCredential() *config.Rule {
 						`|key[_.-]?vault[_.-]?(?:id|name)|keyVaultToStoreSecrets` +
 						`|key(?:store|tab)[_.-]?(?:file|path)` +
 						`|issuerkeyhash` + // part of ssl cert
+						`|(?:auth|key|secret|token)[_.-]?(?:checksum|digest|fingerprint|hash|md5|sha(?:1|224|256|384|512)?)` + // a hash or fingerprint of a key, not the key
 						`|(?-i:[DdMm]onkey|[DM]ONKEY)|keying` + // common words containing "key"
 						// Secret
 						`|(?:secret)[_.-]?(?:length|name|size)` + // name of e.g. env variable
@@ -150,6 +151,9 @@ func GenericCredential() *config.Rule {
 		`mySecretString=`+newPlausibleSecret(`[a-zA-Z0-9]{30}`),
 		`todo_secret_do_not_commit = `+newPlausibleSecret(`[a-zA-Z0-9]{30}`),
 
+		// a Telegram api_hash is the app secret, not a hash of one
+		`api_hash = "`+newPlausibleSecret(`[a-f0-9]{32}`)+`"`,
+
 		// Token
 		` utils.GetEnvOrDefault("api_token", "dafa7817-e246-48f3-91a7-e87653d587b8")`,
 		//	`"env": {
@@ -201,6 +205,10 @@ _LIBCPP_CONSTEXPR_AFTER_CXX11 `,
 		`foreignKey=` + newPlausibleSecret(`[a-zA-Z0-9\-_.=]{30}`),
 		`key_down_event=` + newPlausibleSecret(`[a-zA-Z0-9\-_.=]{30}`),
 		`issuerKeyHash=` + newPlausibleSecret(`[a-zA-Z0-9\-_.=]{30}`),
+		`token_sha256: ` + newPlausibleSecret(`[a-f0-9]{64}`),
+		`ENV GPG_KEY_FINGERPRINT="` + newPlausibleSecret(`[A-F0-9]{40}`) + `"`,
+		`"apiKeyChecksum": "` + newPlausibleSecret(`[a-f0-9]{64}`) + `",`,
+		`secret_digest = ` + newPlausibleSecret(`[a-f0-9]{64}`),
 		`<entry key="jetbrains.mps.v8_elimination" value="executed" />`,
 		`minisat-master-keying:x64-uwp=fail`,
 		`IceSSL.KeyFile=s_rsa1024_priv.pem`,
