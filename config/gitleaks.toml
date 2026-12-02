@@ -247,6 +247,13 @@ regex = '''(?i)[\w.-]{0,50}?(?:beamer)(?:[ \t\w.-]{0,20})[\s'"]{0,3}(?:=|>|:{1,3
 keywords = ["beamer"]
 
 [[rules]]
+id = "binance-api-key"
+description = "Detected a Binance API Key or Secret, posing a risk of unauthorized access to cryptocurrency trading accounts and financial transactions."
+regex = '''[\w.-]{0,50}?(?i:[\w.-]{0,50}?(?:binance)(?:[ \t\w.-]{0,20})[\s'"]{0,3})(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60'"\s=]{0,5}([A-Za-z0-9]{64})(?:[\x60'"\s;]|\\[nr]|$)'''
+entropy = 4
+keywords = ["binance"]
+
+[[rules]]
 id = "bitbucket-client-id"
 description = "Discovered a potential Bitbucket Client ID, risking unauthorized repository access and potential codebase exposure."
 regex = '''(?i)[\w.-]{0,50}?(?:bitbucket)(?:[ \t\w.-]{0,20})[\s'"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60'"\s=]{0,5}([a-z0-9]{32})(?:[\x60'"\s;]|\\[nr]|$)'''
@@ -259,6 +266,20 @@ regex = '''(?i)[\w.-]{0,50}?(?:bitbucket)(?:[ \t\w.-]{0,20})[\s'"]{0,3}(?:=|>|:{
 keywords = ["bitbucket"]
 
 [[rules]]
+id = "bitget-api-key"
+description = "Detected a Bitget API Key, posing a risk of unauthorized access to cryptocurrency trading accounts and financial transactions."
+regex = '''[\w.-]{0,50}?(?i:[\w.-]{0,50}?(?:bitget)(?:[ \t\w.-]{0,20})[\s'"]{0,3})(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60'"\s=]{0,5}(bg_[a-f0-9]{32})(?:[\x60'"\s;]|\\[nr]|$)'''
+entropy = 3
+keywords = ["bitget"]
+
+[[rules]]
+id = "bitget-secret-key"
+description = "Detected a Bitget Secret Key, potentially compromising cryptocurrency trading accounts and financial security."
+regex = '''[\w.-]{0,50}?(?i:[\w.-]{0,50}?(?:bitget)(?:[ \t\w.-]{0,20})[\s'"]{0,3})(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60'"\s=]{0,5}([a-f0-9]{64})(?:[\x60'"\s;]|\\[nr]|$)'''
+entropy = 3
+keywords = ["bitget"]
+
+[[rules]]
 id = "bittrex-access-key"
 description = "Identified a Bittrex Access Key, which could lead to unauthorized access to cryptocurrency trading accounts and financial loss."
 regex = '''(?i)[\w.-]{0,50}?(?:bittrex)(?:[ \t\w.-]{0,20})[\s'"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60'"\s=]{0,5}([a-z0-9]{32})(?:[\x60'"\s;]|\\[nr]|$)'''
@@ -269,6 +290,20 @@ id = "bittrex-secret-key"
 description = "Detected a Bittrex Secret Key, potentially compromising cryptocurrency transactions and financial security."
 regex = '''(?i)[\w.-]{0,50}?(?:bittrex)(?:[ \t\w.-]{0,20})[\s'"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60'"\s=]{0,5}([a-z0-9]{32})(?:[\x60'"\s;]|\\[nr]|$)'''
 keywords = ["bittrex"]
+
+[[rules]]
+id = "bybit-api-key"
+description = "Detected a Bybit API Key, posing a risk of unauthorized access to cryptocurrency trading accounts and financial transactions."
+regex = '''[\w.-]{0,50}?(?i:[\w.-]{0,50}?(?:bybit)(?:[ \t\w.-]{0,20})[\s'"]{0,3})(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60'"\s=]{0,5}([A-Za-z0-9]{18})(?:[\x60'"\s;]|\\[nr]|$)'''
+entropy = 3
+keywords = ["bybit"]
+
+[[rules]]
+id = "bybit-secret-key"
+description = "Detected a Bybit Secret Key, potentially compromising cryptocurrency trading accounts and financial security."
+regex = '''[\w.-]{0,50}?(?i:[\w.-]{0,50}?(?:bybit)(?:[ \t\w.-]{0,20})[\s'"]{0,3})(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60'"\s=]{0,5}([A-Za-z0-9]{36})(?:[\x60'"\s;]|\\[nr]|$)'''
+entropy = 3.5
+keywords = ["bybit"]
 
 [[rules]]
 id = "cisco-meraki-api-key"
@@ -2699,6 +2734,26 @@ description = "Identified an Okta Access Token, which may compromise identity ma
 regex = '''[\w.-]{0,50}?(?i:[\w.-]{0,50}?(?:(?-i:[Oo]kta|OKTA))(?:[ \t\w.-]{0,20})[\s'"]{0,3})(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60'"\s=]{0,5}(00[\w=\-]{40})(?:[\x60'"\s;]|\\[nr]|$)'''
 entropy = 4
 keywords = ["okta"]
+
+[[rules]]
+id = "okx-api-key"
+description = "Detected an OKX API Key, posing a risk of unauthorized access to cryptocurrency trading accounts and financial transactions."
+regex = '''[\w.-]{0,50}?(?i:[\w.-]{0,50}?(?:okx|okex)(?:[ \t\w.-]{0,20})[\s'"]{0,3})(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60'"\s=]{0,5}([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[\x60'"\s;]|\\[nr]|$)'''
+entropy = 3
+keywords = [
+    "okx",
+    "okex",
+]
+
+[[rules]]
+id = "okx-secret-key"
+description = "Detected an OKX Secret Key, potentially compromising cryptocurrency trading accounts and financial security."
+regex = '''[\w.-]{0,50}?(?i:[\w.-]{0,50}?(?:okx|okex)(?:[ \t\w.-]{0,20})[\s'"]{0,3})(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60'"\s=]{0,5}([A-F0-9]{32})(?:[\x60'"\s;]|\\[nr]|$)'''
+entropy = 3
+keywords = [
+    "okx",
+    "okex",
+]
 
 [[rules]]
 id = "openai-api-key"
