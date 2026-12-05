@@ -129,11 +129,16 @@ func (s *File) extractorFragments(ctx context.Context, extractor archives.Extrac
 			return nil
 		}
 
+		outerPaths := make([]string, len(s.outerPaths)+1)
+		copy(outerPaths, s.outerPaths)
+		outerPaths[len(s.outerPaths)] = filepath.ToSlash(s.Path)
+
 		file := &File{
 			Content:         innerReader,
 			Path:            path,
 			Symlink:         s.Symlink,
-			outerPaths:      append(s.outerPaths, filepath.ToSlash(s.Path)),
+			Config:          s.Config,
+			outerPaths:      outerPaths,
 			MaxArchiveDepth: s.MaxArchiveDepth,
 			archiveDepth:    s.archiveDepth + 1,
 		}
@@ -253,11 +258,13 @@ func (s *File) fileFragments(ctx context.Context, reader *bufio.Reader, yield Fr
 // FullPath returns the File.Path with any preceding outer paths
 func (s *File) FullPath() string {
 	if len(s.outerPaths) > 0 {
-		return strings.Join(
-			// outerPaths have already been normalized to slash
-			append(s.outerPaths, s.Path),
-			InnerPathSeparator,
-		)
+		var b strings.Builder
+		for _, p := range s.outerPaths {
+			b.WriteString(p)
+			b.WriteString(InnerPathSeparator)
+		}
+		b.WriteString(s.Path)
+		return b.String()
 	}
 
 	return s.Path
