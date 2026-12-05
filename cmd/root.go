@@ -358,42 +358,11 @@ func Detector(cmd *cobra.Command, cfg config.Config, source string) *detect.Dete
 		}
 
 		// Build report writer.
-		var (
-			reporter       report.Reporter
-			reportFormat   = mustGetStringFlag(cmd, "report-format")
-			reportTemplate = mustGetStringFlag(cmd, "report-template")
-		)
-		if reportFormat == "" {
-			ext := strings.ToLower(filepath.Ext(reportPath))
-			switch ext {
-			case ".csv":
-				reportFormat = "csv"
-			case ".json":
-				reportFormat = "json"
-			case ".sarif":
-				reportFormat = "sarif"
-			default:
-				logging.Fatal().Msgf("Unknown report format: %s", reportFormat)
-			}
-			logging.Debug().Msgf("No report format specified, inferred %q from %q", reportFormat, ext)
-		}
-		switch strings.TrimSpace(strings.ToLower(reportFormat)) {
-		case "csv":
-			reporter = &report.CsvReporter{}
-		case "json":
-			reporter = &report.JsonReporter{}
-		case "junit":
-			reporter = &report.JunitReporter{}
-		case "sarif":
-			reporter = &report.SarifReporter{
-				OrderedRules: cfg.GetOrderedRules(),
-			}
-		case "template":
-			if reporter, err = report.NewTemplateReporter(reportTemplate); err != nil {
-				logging.Fatal().Err(err).Msg("Invalid report template")
-			}
-		default:
-			logging.Fatal().Msgf("unknown report format %s", reportFormat)
+		reportFormat := mustGetStringFlag(cmd, "report-format")
+		reportTemplate := mustGetStringFlag(cmd, "report-template")
+		reporter, reportFormat, err := buildReporter(reportPath, reportFormat, reportTemplate, cfg)
+		if err != nil {
+			logging.Fatal().Err(err).Send()
 		}
 
 		// Sanity check.
@@ -406,6 +375,53 @@ func Detector(cmd *cobra.Command, cfg config.Config, source string) *detect.Dete
 	}
 
 	return detector
+}
+
+// buildReporter resolves the report format — inferring it from the report
+// file extension when no format is given — and returns the matching reporter
+// plus the resolved format string.
+//
+// "xml" is an alias of "junit": before #1650 rewrote the report dispatch,
+// report.Write mapped both ".xml" and "junit" to the JUnit writer, and the
+// rewrite dropped the alias (see #1689). Restoring it keeps `--report-format=xml`
+// and `--report-path report.xml` working as they did in v8.18.x.
+func buildReporter(reportPath, reportFormat, reportTemplate string, cfg config.Config) (report.Reporter, string, error) {
+	if reportFormat == "" {
+		ext := strings.ToLower(filepath.Ext(reportPath))
+		switch ext {
+		case ".csv":
+			reportFormat = "csv"
+		case ".json":
+			reportFormat = "json"
+		case ".sarif":
+			reportFormat = "sarif"
+		case ".xml":
+			reportFormat = "xml"
+		default:
+			return nil, "", fmt.Errorf("unknown report format: %s", reportFormat)
+		}
+		logging.Debug().Msgf("No report format specified, inferred %q from %q", reportFormat, ext)
+	}
+	switch strings.TrimSpace(strings.ToLower(reportFormat)) {
+	case "csv":
+		return &report.CsvReporter{}, reportFormat, nil
+	case "json":
+		return &report.JsonReporter{}, reportFormat, nil
+	case "junit", "xml":
+		return &report.JunitReporter{}, reportFormat, nil
+	case "sarif":
+		return &report.SarifReporter{
+			OrderedRules: cfg.GetOrderedRules(),
+		}, reportFormat, nil
+	case "template":
+		reporter, err := report.NewTemplateReporter(reportTemplate)
+		if err != nil {
+			return nil, "", fmt.Errorf("invalid report template: %w", err)
+		}
+		return reporter, reportFormat, nil
+	default:
+		return nil, "", fmt.Errorf("unknown report format %s", reportFormat)
+	}
 }
 
 func bytesConvert(bytes uint64) string {
