@@ -391,6 +391,20 @@ description = "Our test assets trigger false-positives in a couple rules."
 paths = ['''tests/expected/._\.json$''']
 ```
 
+### Ignoring a directory
+
+Global allowlist `paths` are regular expressions matched against the scanned file path. For example, to ignore everything under `tests/fixtures/` while keeping the default rules enabled:
+
+```toml
+[extend]
+useDefault = true
+
+[[allowlists]]
+paths = ['''^tests/fixtures/''']
+```
+
+To match `tests/fixtures/` at any depth, use `'''(?:^|/)tests/fixtures/'''` instead. Remember that a custom configuration replaces the default rules unless `useDefault = true` or another configuration is extended.
+
 Refer to the default [gitleaks config](https://github.com/gitleaks/gitleaks/blob/master/config/gitleaks.toml) for examples or follow the [contributing guidelines](https://github.com/gitleaks/gitleaks/blob/master/CONTRIBUTING.md) if you would like to contribute to the default configuration. Additionally, you can check out [this gitleaks blog post](https://blog.gitleaks.io/stop-leaking-secrets-configuration-2-3-aeed293b1fbf) which covers advanced configuration setups.
 
 ### Additional Configuration
