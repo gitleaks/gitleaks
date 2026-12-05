@@ -108,7 +108,7 @@ func AdjustMatchIndex(segments []*EncodedSegment, matchIndex []int) []int {
 	// Map the match to the location in the original text
 	match := startEnd{matchIndex[0], matchIndex[1]}
 
-	// Map the match to its orignal location
+	// Map the match to its original location
 	adjusted := toOriginal(segments, match)
 
 	// Return the adjusted match index
