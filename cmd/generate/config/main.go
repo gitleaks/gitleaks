@@ -243,6 +243,7 @@ func main() {
 		rules.Typeform(),
 		rules.VaultBatchToken(),
 		rules.VaultServiceToken(),
+		rules.XenditSecretKey(),
 		rules.YandexAPIKey(),
 		rules.YandexAWSAccessToken(),
 		rules.YandexAccessToken(),

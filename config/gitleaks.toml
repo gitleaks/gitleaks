@@ -3184,6 +3184,16 @@ regexes = [
 ]
 
 [[rules]]
+id = "xendit-secret-key"
+description = "Identified a Xendit Secret API Key, which can perform API requests on behalf of a Xendit account, risking unauthorized payments and payouts."
+regex = '''\b(xnd_(?:development|production)_[0-9a-zA-Z+/=]{40,100})(?:[\x60'"\s;]|\\[nr]|$)'''
+entropy = 3
+keywords = [
+    "xnd_development_",
+    "xnd_production_",
+]
+
+[[rules]]
 id = "yandex-access-token"
 description = "Found a Yandex Access Token, posing a risk to Yandex service integrations and user data privacy."
 regex = '''(?i)[\w.-]{0,50}?(?:yandex)(?:[ \t\w.-]{0,20})[\s'"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60'"\s=]{0,5}(t1\.[A-Z0-9a-z_-]+[=]{0,2}\.[A-Z0-9a-z_-]{86}[=]{0,2})(?:[\x60'"\s;]|\\[nr]|$)'''
