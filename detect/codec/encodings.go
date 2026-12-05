@@ -139,7 +139,7 @@ func findEncodingMatches(data string) []encodingMatch {
 		return all
 	}
 
-	// filter out lower precedence ones that overlap their neigbors
+	// filter out lower precedence ones that overlap their neighbors
 	filtered := make([]encodingMatch, 0, len(all))
 	for i, m := range all {
 		if i > 0 {
