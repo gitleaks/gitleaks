@@ -141,6 +141,24 @@ entropy = 2
 keywords = ["alibaba"]
 
 [[rules]]
+id = "ansible-password-var"
+description = "Detected a literal password assigned to an Ansible password variable, risking unauthorized host access."
+regex = '''\b(?:ansible_password|ansible_ssh_pass|ansible_become_pass)[ \t]*(?:=|:)[ \t]*(?:"([^"$\x60<{\[\r\n][^"\r\n]{3,})"|'([^'$\x60<{\[\r\n][^'\r\n]{3,})'|([^\s"'$\x60<{\[#;&|),][^\s"'\x60;&|),]{3,}))(?:[\s;&|),#]|\z)'''
+entropy = 2
+keywords = [
+    "ansible_password",
+    "ansible_ssh_pass",
+    "ansible_become_pass",
+]
+[[rules.allowlists]]
+description = "Ignore placeholders, environment variable references, command substitutions, and template expressions."
+regexes = [
+    '''(?i)^(?:change(?:it|me)|example(?:[_-]?\w+)?|pass(?:word)?|pwd|secret|test(?:ing)?|dummy|placeholder|your[_-]\w+|my[_-]?pass(?:word)?|postgres|mysql|root|admin|\*+|x+)$''',
+    '''\$\{|\$\(|\{\{''',
+    '''^<[^>]+>$|^\[[^]]+]$''',
+]
+
+[[rules]]
 id = "anthropic-admin-api-key"
 description = "Detected an Anthropic Admin API Key, risking unauthorized access to administrative functions and sensitive AI model configurations."
 regex = '''\b(sk-ant-admin01-[a-zA-Z0-9_\-]{93}AA)(?:[\x60'"\s;]|\\[nr]|$)'''
@@ -2615,6 +2633,20 @@ keywords = [
 ]
 
 [[rules]]
+id = "mysql-password-env"
+description = "Detected a literal password assigned to MYSQL_PWD, potentially exposing MySQL database credentials."
+regex = '''\bMYSQL_PWD=(?:"([^"$\x60<{\[\r\n][^"\r\n]{3,})"|'([^'$\x60<{\[\r\n][^'\r\n]{3,})'|([^\s"'$\x60<{\[#;&|)][^\s"'\x60;&|)]{3,}))(?:[\s;&|)]|\z)'''
+entropy = 2
+keywords = ["mysql_pwd"]
+[[rules.allowlists]]
+description = "Ignore placeholders, environment variable references, command substitutions, and template expressions."
+regexes = [
+    '''(?i)^(?:change(?:it|me)|example(?:[_-]?\w+)?|pass(?:word)?|pwd|secret|test(?:ing)?|dummy|placeholder|your[_-]\w+|my[_-]?pass(?:word)?|postgres|mysql|root|admin|\*+|x+)$''',
+    '''\$\{|\$\(|\{\{''',
+    '''^<[^>]+>$|^\[[^]]+]$''',
+]
+
+[[rules]]
 id = "netlify-access-token"
 description = "Detected a Netlify Access Token, potentially compromising web hosting services and site management."
 regex = '''(?i)[\w.-]{0,50}?(?:netlify)(?:[ \t\w.-]{0,20})[\s'"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60'"\s=]{0,5}([a-z0-9=_\-]{40,46})(?:[\x60'"\s;]|\\[nr]|$)'''
@@ -2720,6 +2752,20 @@ description = "Detected a Perplexity API key, which could lead to unauthorized a
 regex = '''\b(pplx-[a-zA-Z0-9]{48})(?:[\x60'"\s;]|\\[nr]|$|\b)'''
 entropy = 4
 keywords = ["pplx-"]
+
+[[rules]]
+id = "pgpassword-inline"
+description = "Detected a literal password assigned to PGPASSWORD, potentially exposing PostgreSQL database credentials."
+regex = '''\bPGPASSWORD=(?:"([^"$\x60<{\[\r\n][^"\r\n]{3,})"|'([^'$\x60<{\[\r\n][^'\r\n]{3,})'|([^\s"'$\x60<{\[#;&|)][^\s"'\x60;&|)]{3,}))(?:[\s;&|)]|\z)'''
+entropy = 2
+keywords = ["pgpassword"]
+[[rules.allowlists]]
+description = "Ignore placeholders, environment variable references, command substitutions, and template expressions."
+regexes = [
+    '''(?i)^(?:change(?:it|me)|example(?:[_-]?\w+)?|pass(?:word)?|pwd|secret|test(?:ing)?|dummy|placeholder|your[_-]\w+|my[_-]?pass(?:word)?|postgres|mysql|root|admin|\*+|x+)$''',
+    '''\$\{|\$\(|\{\{''',
+    '''^<[^>]+>$|^\[[^]]+]$''',
+]
 
 [[rules]]
 id = "pkcs12-file"
@@ -3072,6 +3118,20 @@ id = "squarespace-access-token"
 description = "Identified a Squarespace Access Token, which may compromise website management and content control on Squarespace."
 regex = '''(?i)[\w.-]{0,50}?(?:squarespace)(?:[ \t\w.-]{0,20})[\s'"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60'"\s=]{0,5}([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[\x60'"\s;]|\\[nr]|$)'''
 keywords = ["squarespace"]
+
+[[rules]]
+id = "sshpass-password"
+description = "Detected a literal password passed inline to sshpass, risking unauthorized SSH access."
+regex = '''\bsshpass\b(?:[ \t]+(?:-[vVh]|-P[ \t]*\S+))*[ \t]+-p[ \t]{0,3}(?:"([^"$\x60<{\[\r\n][^"\r\n]{3,})"|'([^'$\x60<{\[\r\n][^'\r\n]{3,})'|([^\s"'$\x60<{\[#;&|)][^\s"'\x60;&|)]{3,}))(?:[\s;&|)]|\z)'''
+entropy = 2
+keywords = ["sshpass"]
+[[rules.allowlists]]
+description = "Ignore placeholders, environment variable references, command substitutions, and template expressions."
+regexes = [
+    '''(?i)^(?:change(?:it|me)|example(?:[_-]?\w+)?|pass(?:word)?|pwd|secret|test(?:ing)?|dummy|placeholder|your[_-]\w+|my[_-]?pass(?:word)?|postgres|mysql|root|admin|\*+|x+)$''',
+    '''\$\{|\$\(|\{\{''',
+    '''^<[^>]+>$|^\[[^]]+]$''',
+]
 
 [[rules]]
 id = "stripe-access-token"
