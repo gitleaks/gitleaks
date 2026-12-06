@@ -40,6 +40,15 @@ func HashicorpField() *config.Rule {
 		Entropy:     2,
 		Path:        regexp.MustCompile(`(?i)\.(?:tf|hcl)$`),
 		Keywords:    keywords,
+		Allowlists: []*config.Allowlist{
+			{
+				Description: "Ignore non-password Terraform attributes such as secret/key names, references, and metadata.",
+				RegexTarget: "match",
+				Regexes: []*regexp.Regexp{
+					regexp.MustCompile(`(?i)password[_.-]?(?:secret[_.-]?(?:name|id|ref|arn|version)|key[_.-]?(?:vault[_.-]?secret[_.-]?id|name|id|ref|arn)|name|id|ref|arn|file|path|env|var|version|policy|length|type|format)\b[\s'"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)`),
+				},
+			},
+		},
 	}
 
 	tps := map[string]string{
@@ -47,11 +56,17 @@ func HashicorpField() *config.Rule {
 		"file.tf": "administrator_login_password = " + `"thisIsDog11"`,
 		// https://registry.terraform.io/providers/petoju/mysql/latest/docs
 		"file.hcl": "password       = " + `"rootpasswd"`,
+		// Ensure allowlist does not suppress real passwords whose value contains an allowlisted word
+		"value.tf": `password = "password_name_123"`,
 	}
 	fps := map[string]string{
-		"file.tf":      "administrator_login_password = var.db_password",
-		"file.hcl":     `password = "${aws_db_instance.default.password}"`,
-		"unrelated.js": "password       = " + `"rootpasswd"`,
+		"file.tf":           "administrator_login_password = var.db_password",
+		"file.hcl":          `password = "${aws_db_instance.default.password}"`,
+		"unrelated.js":      "password       = " + `"rootpasswd"`,
+		"container_app.tf":  `password_secret_name = "ghcr-pat"`,
+		"key_name.tf":       `password_key_name = "db-password-key"`,
+		"secret_ref.tf":     `password_secret_ref = "my-secret-ref"`,
+		"password_file.hcl": `password_file = "db-pass-file"`,
 	}
 
 	return utils.ValidateWithPaths(r, tps, fps)

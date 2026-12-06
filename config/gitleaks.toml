@@ -2340,6 +2340,12 @@ keywords = [
     "administrator_login_password",
     "password",
 ]
+[[rules.allowlists]]
+description = "Ignore non-password Terraform attributes such as secret/key names, references, and metadata."
+regexTarget = "match"
+regexes = [
+    '''(?i)password[_.-]?(?:secret[_.-]?(?:name|id|ref|arn|version)|key[_.-]?(?:vault[_.-]?secret[_.-]?id|name|id|ref|arn)|name|id|ref|arn|file|path|env|var|version|policy|length|type|format)\b[\s'"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)''',
+]
 
 [[rules]]
 id = "heroku-api-key"
