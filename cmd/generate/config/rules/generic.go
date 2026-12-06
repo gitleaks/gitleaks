@@ -1,6 +1,8 @@
 package rules
 
 import (
+	"strings"
+
 	"github.com/zricethezav/gitleaks/v8/cmd/generate/config/utils"
 	"github.com/zricethezav/gitleaks/v8/cmd/generate/secrets"
 	"github.com/zricethezav/gitleaks/v8/config"
@@ -8,21 +10,32 @@ import (
 )
 
 func GenericCredential() *config.Rule {
+	// Do not allow the comma operator in generic-api-key to match across newlines
+	// (e.g., `"requires authentication.",\n  "next_key_2":`), which otherwise causes
+	// false positives on subsequent map/JSON keys and can shadow real secrets on the next line.
+	genericRegex := utils.GenerateSemiGenericRegex([]string{
+		"access",
+		"auth",
+		`(?-i:[Aa]pi|API)`,
+		"credential",
+		"creds",
+		"key",
+		"passw(?:or)?d",
+		"secret",
+		"token",
+	}, `[\w.=-]{10,150}|[a-z0-9][a-z0-9+/]{11,}={0,3}`, true)
+	genericRegex = regexp.MustCompile(strings.Replace(
+		genericRegex.String(),
+		`(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60'"\s=]{0,5}`,
+		`(?:(?:=|>|:{1,3}=|\|\||:|=>|\?=)[\x60'"\s=]{0,5}|,[\x60'" \t=]{0,5})`,
+		1,
+	))
+
 	// define rule
 	r := config.Rule{
 		RuleID:      "generic-api-key",
 		Description: "Detected a Generic API Key, potentially exposing access to various services and sensitive operations.",
-		Regex: utils.GenerateSemiGenericRegex([]string{
-			"access",
-			"auth",
-			`(?-i:[Aa]pi|API)`,
-			"credential",
-			"creds",
-			"key",
-			"passw(?:or)?d",
-			"secret",
-			"token",
-		}, `[\w.=-]{10,150}|[a-z0-9][a-z0-9+/]{11,}={0,3}`, true),
+		Regex:       genericRegex,
 		Keywords: []string{
 			"access",
 			"api",
@@ -152,6 +165,11 @@ func GenericCredential() *config.Rule {
 
 		// Token
 		` utils.GetEnvOrDefault("api_token", "dafa7817-e246-48f3-91a7-e87653d587b8")`,
+		// Real secret on the line after a sentence ending in a keyword must not be shadowed
+		`{
+  "msg": "requires authentication.",
+  "client_api_key_2": "xK9mP4qR7vN2wL8bY5tJ3hC6dF1gS0aZ"
+}`,
 		//	`"env": {
 		//"API_TOKEN": "Lj2^5O%xi214"`,
 	)
@@ -180,6 +198,15 @@ _LIBCPP_CONSTEXPR_AFTER_CXX11 `,
 		`author = "james.fake@ymail.com",`,
 		`X-MS-Exchange-Organization-AuthSource: sm02915.int.contoso.com`,
 		`Authentication-Results: 5h.ca.iphmx.com`,
+		// https://github.com/gitleaks/gitleaks/issues/1835
+		`STRIPE_ERROR_DESCRIPTION_MAP = {
+  "authentication_required": "The card was declined as the transaction requires authentication.",
+  "approve_with_id": "The payment can't be authorized",
+}`,
+		`STRIPE_ERROR_DESCRIPTION_MAP = {
+  "authentication_required": "The card was declined as the transaction requires authentication.",
+  "approve_with_id_2": "The payment can't be authorized",
+}`,
 
 		// Credentials
 		`withCredentials([usernamePassword(credentialsId: '29f63271-dc2f-4734-8221-5b31b5169bac', usernameVariable: 'USERNAME', passwordVariable: 'PASSWORD')]) {`,
