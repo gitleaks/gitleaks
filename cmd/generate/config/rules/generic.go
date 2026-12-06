@@ -88,6 +88,8 @@ func GenericCredential() *config.Rule {
 						// Empty variables capturing the next line (e.g., .env files)
 						`|(?-i:(?:[A-Z_]+=\n[A-Z_]+=|[a-z_]+=\n[a-z_]+=)(?:\n|\z))` +
 						`|(?-i:(?:[A-Z.]+=\n[A-Z.]+=|[a-z.]+=\n[a-z.]+=)(?:\n|\z))` +
+						// Vue.js dynamic attribute bindings after a quoted attribute value (e.g., v-model="myKey" :some-prop="true")
+						`|['"][ \t]+:[a-zA-Z][\w-]*=['"]` +
 						`)`),
 				},
 				StopWords: append(DefaultStopWords,
@@ -272,6 +274,9 @@ DYNATRACE_API_KEY=`,
 		`snowflake.password=
 jdbc.snowflake.url=`,
 		`import { chain_Anvil1_Key, chain_Anvil2_Key } from '../blockchain-tests/pallets/supported-chains/consts';`,
+		// Vue.js dynamic attributes (https://github.com/gitleaks/gitleaks/issues/1762)
+		`<my-custom-component v-model="anyValWithKeyInside" :followed-by-a-dynamic-attributes-with-at-least-two-dashes="true" />`,
+		`<my-custom-component v-model="anyValWithKeyInside" :followed-by-v2-attr-12="true" />`,
 
 		// Yocto/BitBake
 		`SRCREV_moby = "43fc912ef59a83054ea7f6706df4d53a7dea4d80"`,
