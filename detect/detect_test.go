@@ -1526,6 +1526,161 @@ func TestFromFiles(t *testing.T) {
 	}
 }
 
+// TestFromFilesWithRelativeFingerprints verifies that no-git scans
+// report file paths (and therefore fingerprints) relative to the scan
+// root, even when the source is given as an absolute path, so that
+// .gitleaksignore entries written relative to the scanned directory
+// match. See #1287.
+func TestFromFilesWithRelativeFingerprints(t *testing.T) {
+	tests := []struct {
+		cfgName          string
+		source           string
+		expectedFindings []report.Finding
+	}{
+		{
+			source:  filepath.Join(repoBasePath, "nogit_relative_path"),
+			cfgName: "simple",
+			expectedFindings: []report.Finding{
+				{
+					RuleID:      "aws-access-key",
+					Description: "AWS Access Key",
+					StartLine:   20,
+					EndLine:     20,
+					StartColumn: 16,
+					EndColumn:   35,
+					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
+					Match:       "AKIALALEMEL33243OLIA",
+					Secret:      "AKIALALEMEL33243OLIA",
+					File:        "main.go",
+					SymlinkFile: "",
+					Tags:        []string{"key", "AWS"},
+					Entropy:     3.0841837,
+					Fingerprint: "main.go:aws-access-key:20",
+				},
+			},
+		},
+		{
+			source:  filepath.Join(repoBasePath, "nogit_relative_path", "main.go"),
+			cfgName: "simple",
+			expectedFindings: []report.Finding{
+				{
+					RuleID:      "aws-access-key",
+					Description: "AWS Access Key",
+					StartLine:   20,
+					EndLine:     20,
+					StartColumn: 16,
+					EndColumn:   35,
+					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
+					Match:       "AKIALALEMEL33243OLIA",
+					Secret:      "AKIALALEMEL33243OLIA",
+					File:        "main.go",
+					SymlinkFile: "",
+					Tags:        []string{"key", "AWS"},
+					Entropy:     3.0841837,
+					Fingerprint: "main.go:aws-access-key:20",
+				},
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.cfgName+" - "+tt.source, func(t *testing.T) {
+			// Use an absolute source path, as `detect --no-git -s`
+			// does on a build server. See #1287.
+			absSource, err := filepath.Abs(tt.source)
+			require.NoError(t, err)
+
+			viper.AddConfigPath(configPath)
+			viper.SetConfigName(tt.cfgName)
+			viper.SetConfigType("toml")
+			err = viper.ReadInConfig()
+			require.NoError(t, err)
+
+			var vc config.ViperConfig
+			err = viper.Unmarshal(&vc)
+			require.NoError(t, err)
+
+			cfg, _ := vc.Translate()
+			detector := NewDetector(cfg)
+
+			info, err := os.Stat(absSource)
+			require.NoError(t, err)
+
+			var ignorePath string
+			if info.IsDir() {
+				ignorePath = filepath.Join(absSource, ".gitleaksignore")
+			} else {
+				ignorePath = filepath.Join(filepath.Dir(absSource), ".gitleaksignore")
+			}
+			err = detector.AddGitleaksIgnore(ignorePath)
+			require.NoError(t, err)
+
+			detector.FollowSymlinks = true
+			findings, err := detector.DetectSource(
+				context.Background(), &sources.Files{
+					Config:         &cfg,
+					FollowSymlinks: detector.FollowSymlinks,
+					Path:           absSource,
+					Sema:           detector.Sema,
+				},
+			)
+			require.NoError(t, err)
+
+			// TODO: Temporary mitigation.
+			// https://github.com/gitleaks/gitleaks/issues/1641
+			normalizedFindings := make([]report.Finding, len(findings))
+			for i, f := range findings {
+				if strings.HasSuffix(f.Line, "\r") {
+					f.Line = strings.ReplaceAll(f.Line, "\r", "")
+				}
+				if strings.HasSuffix(f.Match, "\r") {
+					f.EndColumn = f.EndColumn - 1
+					f.Match = strings.ReplaceAll(f.Match, "\r", "")
+				}
+				normalizedFindings[i] = f
+			}
+			assert.ElementsMatch(t, tt.expectedFindings, normalizedFindings)
+		})
+	}
+}
+
+// TestDetectSkipsConfigWithRelativePath verifies that the config file
+// itself is still skipped when fragment paths are reported relative
+// to the scan root (see #1287): the config path is stored as given
+// (usually absolute) while the fragment path is scan-root relative.
+func TestDetectSkipsConfigWithRelativePath(t *testing.T) {
+	viper.AddConfigPath(configPath)
+	viper.SetConfigName("simple")
+	viper.SetConfigType("toml")
+	err := viper.ReadInConfig()
+	require.NoError(t, err)
+
+	var vc config.ViperConfig
+	err = viper.Unmarshal(&vc)
+	require.NoError(t, err)
+
+	cfg, _ := vc.Translate()
+	// The config file lives at the root of the scanned directory and
+	// is stored as an absolute path, as the CLI does.
+	cfg.Path = filepath.Join(t.TempDir(), ".gitleaks.toml")
+
+	detector := NewDetector(cfg)
+	ctx := context.Background()
+
+	secretFragment := Fragment{
+		Raw:      "\n\tawsToken := \"AKIAIOSFODNN7EXAMPLE\"",
+		FilePath: ".gitleaks.toml",
+	}
+	assert.Empty(t, detector.DetectContext(ctx, secretFragment))
+
+	// A finding in any other file is still reported.
+	otherFragment := Fragment{
+		Raw:      "\n\tawsToken := \"AKIAIOSFODNN7EXAMPLE\"",
+		FilePath: "main.go",
+	}
+	assert.Len(t, detector.DetectContext(ctx, otherFragment), 1)
+}
+
 func TestDetectWithArchives(t *testing.T) {
 	tests := []struct {
 		cfgName          string
@@ -1552,11 +1707,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/files/api.go",
+					File:        "api.go",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/files/api.go:aws-access-key:20",
+					Fingerprint: "api.go:aws-access-key:20",
 				},
 				{
 					RuleID:      "aws-access-key",
@@ -1568,11 +1723,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/files/main.go",
+					File:        "main.go",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/files/main.go:aws-access-key:20",
+					Fingerprint: "main.go:aws-access-key:20",
 				},
 				{
 					RuleID:      "aws-access-key",
@@ -1584,11 +1739,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/files/main.go.gz",
+					File:        "main.go.gz",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/files/main.go.gz:aws-access-key:20",
+					Fingerprint: "main.go.gz:aws-access-key:20",
 				},
 				{
 					RuleID:      "aws-access-key",
@@ -1600,11 +1755,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/files/main.go.xz",
+					File:        "main.go.xz",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/files/main.go.xz:aws-access-key:20",
+					Fingerprint: "main.go.xz:aws-access-key:20",
 				},
 				{
 					RuleID:      "aws-access-key",
@@ -1616,11 +1771,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/files/main.go.zst",
+					File:        "main.go.zst",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/files/main.go.zst:aws-access-key:20",
+					Fingerprint: "main.go.zst:aws-access-key:20",
 				},
 			},
 		},
@@ -1638,11 +1793,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/files.7z!files/api.go",
+					File:        "files.7z!files/api.go",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/files.7z!files/api.go:aws-access-key:20",
+					Fingerprint: "files.7z!files/api.go:aws-access-key:20",
 				},
 				{
 					RuleID:      "aws-access-key",
@@ -1654,11 +1809,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/files.7z!files/main.go",
+					File:        "files.7z!files/main.go",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/files.7z!files/main.go:aws-access-key:20",
+					Fingerprint: "files.7z!files/main.go:aws-access-key:20",
 				},
 			},
 		},
@@ -1676,11 +1831,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/files.tar!files/api.go",
+					File:        "files.tar!files/api.go",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/files.tar!files/api.go:aws-access-key:20",
+					Fingerprint: "files.tar!files/api.go:aws-access-key:20",
 				},
 				{
 					RuleID:      "aws-access-key",
@@ -1692,11 +1847,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/files.tar!files/main.go",
+					File:        "files.tar!files/main.go",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/files.tar!files/main.go:aws-access-key:20",
+					Fingerprint: "files.tar!files/main.go:aws-access-key:20",
 				},
 			},
 		},
@@ -1714,11 +1869,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/files.tar.xz!files/api.go",
+					File:        "files.tar.xz!files/api.go",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/files.tar.xz!files/api.go:aws-access-key:20",
+					Fingerprint: "files.tar.xz!files/api.go:aws-access-key:20",
 				},
 				{
 					RuleID:      "aws-access-key",
@@ -1730,11 +1885,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/files.tar.xz!files/main.go",
+					File:        "files.tar.xz!files/main.go",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/files.tar.xz!files/main.go:aws-access-key:20",
+					Fingerprint: "files.tar.xz!files/main.go:aws-access-key:20",
 				},
 			},
 		},
@@ -1752,11 +1907,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/files.tar.zst!files/api.go",
+					File:        "files.tar.zst!files/api.go",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/files.tar.zst!files/api.go:aws-access-key:20",
+					Fingerprint: "files.tar.zst!files/api.go:aws-access-key:20",
 				},
 				{
 					RuleID:      "aws-access-key",
@@ -1768,11 +1923,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/files.tar.zst!files/main.go",
+					File:        "files.tar.zst!files/main.go",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/files.tar.zst!files/main.go:aws-access-key:20",
+					Fingerprint: "files.tar.zst!files/main.go:aws-access-key:20",
 				},
 			},
 		},
@@ -1790,11 +1945,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/files.zip!files/api.go",
+					File:        "files.zip!files/api.go",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/files.zip!files/api.go:aws-access-key:20",
+					Fingerprint: "files.zip!files/api.go:aws-access-key:20",
 				},
 				{
 					RuleID:      "aws-access-key",
@@ -1806,11 +1961,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/files.zip!files/main.go",
+					File:        "files.zip!files/main.go",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/files.zip!files/main.go:aws-access-key:20",
+					Fingerprint: "files.zip!files/main.go:aws-access-key:20",
 				},
 			},
 		},
@@ -1828,11 +1983,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/nested.tar.gz!archives/files.tar!files/api.go",
+					File:        "nested.tar.gz!archives/files.tar!files/api.go",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/nested.tar.gz!archives/files.tar!files/api.go:aws-access-key:20",
+					Fingerprint: "nested.tar.gz!archives/files.tar!files/api.go:aws-access-key:20",
 				},
 				{
 					RuleID:      "aws-access-key",
@@ -1844,11 +1999,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/nested.tar.gz!archives/files.tar!files/main.go",
+					File:        "nested.tar.gz!archives/files.tar!files/main.go",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/nested.tar.gz!archives/files.tar!files/main.go:aws-access-key:20",
+					Fingerprint: "nested.tar.gz!archives/files.tar!files/main.go:aws-access-key:20",
 				},
 				{
 					RuleID:      "aws-access-key",
@@ -1860,11 +2015,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/nested.tar.gz!archives/files.zip!files/api.go",
+					File:        "nested.tar.gz!archives/files.zip!files/api.go",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/nested.tar.gz!archives/files.zip!files/api.go:aws-access-key:20",
+					Fingerprint: "nested.tar.gz!archives/files.zip!files/api.go:aws-access-key:20",
 				},
 				{
 					RuleID:      "aws-access-key",
@@ -1876,11 +2031,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/nested.tar.gz!archives/files.zip!files/main.go",
+					File:        "nested.tar.gz!archives/files.zip!files/main.go",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/nested.tar.gz!archives/files.zip!files/main.go:aws-access-key:20",
+					Fingerprint: "nested.tar.gz!archives/files.zip!files/main.go:aws-access-key:20",
 				},
 				{
 					RuleID:      "aws-access-key",
@@ -1892,11 +2047,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/nested.tar.gz!archives/files.7z!files/api.go",
+					File:        "nested.tar.gz!archives/files.7z!files/api.go",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/nested.tar.gz!archives/files.7z!files/api.go:aws-access-key:20",
+					Fingerprint: "nested.tar.gz!archives/files.7z!files/api.go:aws-access-key:20",
 				},
 				{
 					RuleID:      "aws-access-key",
@@ -1908,11 +2063,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/nested.tar.gz!archives/files.7z!files/main.go",
+					File:        "nested.tar.gz!archives/files.7z!files/main.go",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/nested.tar.gz!archives/files.7z!files/main.go:aws-access-key:20",
+					Fingerprint: "nested.tar.gz!archives/files.7z!files/main.go:aws-access-key:20",
 				},
 				{
 					RuleID:      "aws-access-key",
@@ -1924,11 +2079,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/nested.tar.gz!archives/files.tar.zst!files/api.go",
+					File:        "nested.tar.gz!archives/files.tar.zst!files/api.go",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/nested.tar.gz!archives/files.tar.zst!files/api.go:aws-access-key:20",
+					Fingerprint: "nested.tar.gz!archives/files.tar.zst!files/api.go:aws-access-key:20",
 				},
 				{
 					RuleID:      "aws-access-key",
@@ -1940,11 +2095,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/nested.tar.gz!archives/files.tar.zst!files/main.go",
+					File:        "nested.tar.gz!archives/files.tar.zst!files/main.go",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/nested.tar.gz!archives/files.tar.zst!files/main.go:aws-access-key:20",
+					Fingerprint: "nested.tar.gz!archives/files.tar.zst!files/main.go:aws-access-key:20",
 				},
 				{
 					RuleID:      "aws-access-key",
@@ -1956,11 +2111,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/nested.tar.gz!archives/files/api.go",
+					File:        "nested.tar.gz!archives/files/api.go",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/nested.tar.gz!archives/files/api.go:aws-access-key:20",
+					Fingerprint: "nested.tar.gz!archives/files/api.go:aws-access-key:20",
 				},
 				{
 					RuleID:      "aws-access-key",
@@ -1972,11 +2127,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/nested.tar.gz!archives/files/main.go",
+					File:        "nested.tar.gz!archives/files/main.go",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/nested.tar.gz!archives/files/main.go:aws-access-key:20",
+					Fingerprint: "nested.tar.gz!archives/files/main.go:aws-access-key:20",
 				},
 				{
 					RuleID:      "aws-access-key",
@@ -1988,11 +2143,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/nested.tar.gz!archives/files/main.go.xz",
+					File:        "nested.tar.gz!archives/files/main.go.xz",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/nested.tar.gz!archives/files/main.go.xz:aws-access-key:20",
+					Fingerprint: "nested.tar.gz!archives/files/main.go.xz:aws-access-key:20",
 				},
 				{
 					RuleID:      "aws-access-key",
@@ -2004,11 +2159,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/nested.tar.gz!archives/files/main.go.zst",
+					File:        "nested.tar.gz!archives/files/main.go.zst",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/nested.tar.gz!archives/files/main.go.zst:aws-access-key:20",
+					Fingerprint: "nested.tar.gz!archives/files/main.go.zst:aws-access-key:20",
 				},
 				{
 					RuleID:      "aws-access-key",
@@ -2020,11 +2175,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/nested.tar.gz!archives/files/main.go.gz",
+					File:        "nested.tar.gz!archives/files/main.go.gz",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/nested.tar.gz!archives/files/main.go.gz:aws-access-key:20",
+					Fingerprint: "nested.tar.gz!archives/files/main.go.gz:aws-access-key:20",
 				},
 				{
 					RuleID:      "aws-access-key",
@@ -2036,11 +2191,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/nested.tar.gz!archives/files.tar.xz!files/api.go",
+					File:        "nested.tar.gz!archives/files.tar.xz!files/api.go",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/nested.tar.gz!archives/files.tar.xz!files/api.go:aws-access-key:20",
+					Fingerprint: "nested.tar.gz!archives/files.tar.xz!files/api.go:aws-access-key:20",
 				},
 				{
 					RuleID:      "aws-access-key",
@@ -2052,11 +2207,11 @@ func TestDetectWithArchives(t *testing.T) {
 					Line:        "\n\tawsToken := \"AKIALALEMEL33243OLIA\"",
 					Match:       "AKIALALEMEL33243OLIA",
 					Secret:      "AKIALALEMEL33243OLIA",
-					File:        "../testdata/archives/nested.tar.gz!archives/files.tar.xz!files/main.go",
+					File:        "nested.tar.gz!archives/files.tar.xz!files/main.go",
 					SymlinkFile: "",
 					Tags:        []string{"key", "AWS"},
 					Entropy:     3.0841837,
-					Fingerprint: "../testdata/archives/nested.tar.gz!archives/files.tar.xz!files/main.go:aws-access-key:20",
+					Fingerprint: "nested.tar.gz!archives/files.tar.xz!files/main.go:aws-access-key:20",
 				},
 			},
 		},

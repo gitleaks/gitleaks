@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -293,7 +294,8 @@ func (d *Detector) DetectContext(ctx context.Context, fragment Fragment) []repor
 	// check if filepath is allowed
 	if fragment.FilePath != "" {
 		// is the path our config or baseline file?
-		if fragment.FilePath == d.Config.Path || (d.baselinePath != "" && fragment.FilePath == d.baselinePath) {
+		if isConfigOrBaselinePath(fragment.FilePath, d.Config.Path) ||
+			(d.baselinePath != "" && isConfigOrBaselinePath(fragment.FilePath, d.baselinePath)) {
 			logging.Trace().Msg("skipping file: matches config or baseline path")
 			return findings
 		}
@@ -705,6 +707,22 @@ func abs(x int) int {
 		return -x
 	}
 	return x
+}
+
+// isConfigOrBaselinePath reports whether fragmentPath refers to
+// targetPath (the config or baseline file). Fragment paths are
+// reported relative to the scan root (see #1287) while the config /
+// baseline path is stored as given, so a fragment path also matches
+// when the target path ends with it, e.g. fragment ".gitleaks.toml"
+// matches target "/abs/repo/.gitleaks.toml".
+func isConfigOrBaselinePath(fragmentPath, targetPath string) bool {
+	if fragmentPath == targetPath {
+		return true
+	}
+	if targetPath == "" {
+		return false
+	}
+	return strings.HasSuffix(targetPath, string(filepath.Separator)+fragmentPath)
 }
 
 // AddFinding synchronously adds a finding to the findings slice
