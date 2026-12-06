@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/fatih/semgroup"
@@ -138,6 +139,31 @@ func (s *Files) scanTargets(ctx context.Context, yield func(ScanTarget, error) e
 	})
 }
 
+// relativePath returns path relative to the scan root (s.Path), so
+// findings and fingerprints do not embed the (possibly absolute)
+// source path the scan was invoked with. See #1287.
+//
+// Files inside archives are reported as "<archive>!<inner>..."; only
+// the on-disk archive path is relative to the scan root, the inner
+// names are left untouched.
+func (s *Files) relativePath(path string) string {
+	outer, inner, found := strings.Cut(path, InnerPathSeparator)
+	rel, err := filepath.Rel(s.Path, outer)
+	if err != nil {
+		return path
+	}
+	if rel == "." {
+		// The source itself is a single file; report its base name.
+		rel = filepath.Base(outer)
+	}
+	// Fragment paths must use `/` separators.
+	rel = filepath.ToSlash(rel)
+	if found {
+		return rel + InnerPathSeparator + inner
+	}
+	return rel
+}
+
 // Fragments yields fragments from files discovered under the path
 func (s *Files) Fragments(ctx context.Context, yield FragmentsFunc) error {
 	var wg sync.WaitGroup
@@ -170,7 +196,18 @@ func (s *Files) Fragments(ctx context.Context, yield FragmentsFunc) error {
 					MaxArchiveDepth: s.MaxArchiveDepth,
 				}
 
-				err = file.Fragments(ctx, yield)
+				// Report paths relative to the scan root so that
+				// fingerprints (and .gitleaksignore entries) are
+				// stable no matter how the source path was spelled
+				// (absolute, relative, or "."). See #1287.
+				relYield := func(fragment Fragment, err error) error {
+					if fragment.FilePath != "" {
+						fragment.FilePath = s.relativePath(fragment.FilePath)
+					}
+					return yield(fragment, err)
+				}
+
+				err = file.Fragments(ctx, relYield)
 				// Avoiding a defer in a hot loop
 				_ = f.Close()
 				wg.Done()
