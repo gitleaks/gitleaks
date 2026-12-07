@@ -628,3 +628,6 @@ You can always set the exit code when leaks are encountered with the --exit-code
 ```
 
 ### Join the Discord! [![Discord](https://img.shields.io/discord/1102689410522284044.svg?label=&logo=discord&logoColor=ffffff&color=7389D8&labelColor=6A7EC2)](https://discord.gg/8Hzbrnkr7E)
+## Related MCP resources
+
+- [OSV Supply Chain Vulnerabilities MCP](https://mcpstamp.com/free-servers/osv-supply-chain-vulnerabilities-mcp/) offers zero-key queries against the Open Source Vulnerabilities database for package advisories in MCP clients.
