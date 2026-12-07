@@ -132,7 +132,7 @@ Available Commands:
 
 Flags:
   -b, --baseline-path string          path to baseline with issues that can be ignored
-  -c, --config string                 config file path
+  -c, --config string                 config file path or HTTPS URL
                                       order of precedence:
                                       1. --config/-c
                                       2. env var GITLEAKS_CONFIG
@@ -214,11 +214,12 @@ your `.git/hooks/` directory.
 
 The order of precedence is:
 
-1. `--config/-c` option:
+1. `--config/-c` option with a file path or HTTPS URL:
       ```bash
       gitleaks git --config /home/dev/customgitleaks.toml .
+      gitleaks git --config https://example.com/customgitleaks.toml .
       ```
-2. Environment variable `GITLEAKS_CONFIG` with the file path:
+2. Environment variable `GITLEAKS_CONFIG` with the file path or HTTPS URL:
       ```bash
       export GITLEAKS_CONFIG="/home/dev/customgitleaks.toml"
       gitleaks git .
