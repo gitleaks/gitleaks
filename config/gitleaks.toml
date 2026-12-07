@@ -3102,6 +3102,41 @@ entropy = 3
 keywords = ["sumo"]
 
 [[rules]]
+id = "tailscale-api-key"
+description = "Detected a Tailscale API access token, which can administer a tailnet and its devices."
+regex = '''\b(tskey-api-[0-9A-Za-z]{8,32}-[0-9A-Za-z]{16,64})(?:[\x60'"\s;]|\\[nr]|$)'''
+entropy = 3
+keywords = ["tskey-api"]
+
+[[rules]]
+id = "tailscale-auth-key"
+description = "Detected a Tailscale auth key, which can enroll new devices into a tailnet."
+regex = '''\b(tskey-auth-[0-9A-Za-z]{8,32}-[0-9A-Za-z]{16,64})(?:[\x60'"\s;]|\\[nr]|$)'''
+entropy = 3
+keywords = ["tskey-auth"]
+
+[[rules]]
+id = "tailscale-client-secret"
+description = "Detected a Tailscale OAuth client secret, which can mint scoped credentials for a tailnet."
+regex = '''\b(tskey-client-[0-9A-Za-z]{8,32}-[0-9A-Za-z]{16,64})(?:[\x60'"\s;]|\\[nr]|$)'''
+entropy = 3
+keywords = ["tskey-client"]
+
+[[rules]]
+id = "tailscale-scim-key"
+description = "Detected a Tailscale SCIM key, which can provision and manage user identities for a tailnet."
+regex = '''\b(tskey-scim-[0-9A-Za-z]{8,32}-[0-9A-Za-z]{16,64})(?:[\x60'"\s;]|\\[nr]|$)'''
+entropy = 3
+keywords = ["tskey-scim"]
+
+[[rules]]
+id = "tailscale-webhook-key"
+description = "Detected a Tailscale webhook secret, which can authenticate webhook requests for tailnet events."
+regex = '''\b(tskey-webhook-[0-9A-Za-z]{8,32}-[0-9A-Za-z]{16,64})(?:[\x60'"\s;]|\\[nr]|$)'''
+entropy = 3
+keywords = ["tskey-webhook"]
+
+[[rules]]
 id = "telegram-bot-api-token"
 description = "Detected a Telegram Bot API Token, risking unauthorized bot operations and message interception on Telegram."
 regex = '''(?i)[\w.-]{0,50}?(?:telegr)(?:[ \t\w.-]{0,20})[\s'"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60'"\s=]{0,5}([0-9]{5,16}:(?-i:A)[a-z0-9_\-]{34})(?:[\x60'"\s;]|\\[nr]|$)'''
