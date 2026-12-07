@@ -32,7 +32,7 @@ const banner = `
 
 `
 
-const configDescription = `config file path
+const configDescription = `config file path or HTTPS URL
 order of precedence:
 1. --config/-c
 2. env var GITLEAKS_CONFIG
@@ -147,10 +147,32 @@ func initConfig(source string) {
 		logging.Fatal().Msg(err.Error())
 	}
 	if cfgPath != "" {
+		if isRemoteConfigLocation(cfgPath) {
+			configContent, err := readRemoteConfig(cfgPath)
+			if err != nil {
+				logging.Fatal().Err(err).Msg("unable to load remote gitleaks config")
+			}
+			if err := viper.ReadConfig(bytes.NewBuffer(configContent)); err != nil {
+				logging.Fatal().Err(err).Msg("unable to parse remote gitleaks config")
+			}
+			logging.Debug().Msgf("using remote gitleaks config %s from `--config`", cfgPath)
+			return
+		}
 		viper.SetConfigFile(cfgPath)
 		logging.Debug().Msgf("using gitleaks config %s from `--config`", cfgPath)
 	} else if os.Getenv("GITLEAKS_CONFIG") != "" {
 		envPath := os.Getenv("GITLEAKS_CONFIG")
+		if isRemoteConfigLocation(envPath) {
+			configContent, err := readRemoteConfig(envPath)
+			if err != nil {
+				logging.Fatal().Err(err).Msg("unable to load remote gitleaks config")
+			}
+			if err := viper.ReadConfig(bytes.NewBuffer(configContent)); err != nil {
+				logging.Fatal().Err(err).Msg("unable to parse remote gitleaks config")
+			}
+			logging.Debug().Msgf("using remote gitleaks config from GITLEAKS_CONFIG env var: %s", envPath)
+			return
+		}
 		viper.SetConfigFile(envPath)
 		logging.Debug().Msgf("using gitleaks config from GITLEAKS_CONFIG env var: %s", envPath)
 	} else if os.Getenv("GITLEAKS_CONFIG_TOML") != "" {
