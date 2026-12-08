@@ -88,10 +88,16 @@ func NewGitLogCmdContext(ctx context.Context, source string, logOpts string) (*G
 		}
 
 		args = append(args, userArgs...)
+		// Force full-length commit SHAs regardless of the user's git
+		// config (e.g. log.abbrevCommit=true) or any abbreviated SHA
+		// option in logOpts: finding fingerprints are keyed on the full
+		// SHA, so an abbreviated SHA breaks .gitleaksignore matching.
+		// Placed last so it wins over earlier options.
+		args = append(args, "--no-abbrev-commit")
 		cmd = exec.CommandContext(ctx, "git", args...)
 	} else {
 		cmd = exec.CommandContext(ctx, "git", "-C", sourceClean, "log", "-p", "-U0",
-			"--full-history", "--all", "--diff-filter=tuxdb")
+			"--full-history", "--all", "--diff-filter=tuxdb", "--no-abbrev-commit")
 	}
 
 	logging.Debug().Msgf("executing: %s", cmd.String())
