@@ -26,11 +26,14 @@ func regexMatched(f string, re *regexp.Regexp) bool {
 }
 
 // joinRegexOr combines multiple |patterns| into a single *regexp.Regexp.
+// Each pattern gets its own group so inline flags like (?i) stay within it.
 func joinRegexOr(patterns []*regexp.Regexp) *regexp.Regexp {
 	var sb strings.Builder
 	sb.WriteString("(?:")
 	for i, pat := range patterns {
+		sb.WriteString("(?:")
 		sb.WriteString(pat.String())
+		sb.WriteString(")")
 		if i != len(patterns)-1 {
 			sb.WriteString("|")
 		}

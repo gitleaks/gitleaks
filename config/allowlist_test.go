@@ -97,6 +97,30 @@ func TestPathAllowed(t *testing.T) {
 	}
 }
 
+// Validate joins the patterns into one regex; an inline flag in one pattern
+// must not apply to the patterns after it.
+func TestJoinedPatternsKeepInlineFlags(t *testing.T) {
+	a := Allowlist{
+		Regexes: []*regexp.Regexp{
+			regexp.MustCompile(`(?i)^placeholder$`),
+			regexp.MustCompile(`^\$[A-Z_]+$`),
+		},
+		Paths: []*regexp.Regexp{
+			regexp.MustCompile(`(?i)^docs/`),
+			regexp.MustCompile(`^FIXTURES/`),
+		},
+	}
+	assert.NoError(t, a.Validate())
+
+	assert.True(t, a.RegexAllowed("PlaceHolder"))
+	assert.True(t, a.RegexAllowed("$HUNTER_TWO"))
+	assert.False(t, a.RegexAllowed("$Hunter_Two"))
+
+	assert.True(t, a.PathAllowed("Docs/readme.md"))
+	assert.True(t, a.PathAllowed("FIXTURES/a.txt"))
+	assert.False(t, a.PathAllowed("fixtures/a.txt"))
+}
+
 func TestValidate(t *testing.T) {
 	tests := map[string]struct {
 		input    Allowlist
