@@ -5,4 +5,5 @@ path="../testdata/config/valid/extend_rule_keywords_base.toml"
 
 [[rules]]
     id = "aws-rule-that-is-not-in-base"
+    regex = '''cms-secret-[0-9a-zA-Z]{16}'''
     keywords = ["CMS"]

@@ -1,0 +1,10 @@
+# https://github.com/gitleaks/gitleaks/issues/2419
+[extend]
+useDefault = true
+
+[[rules]]
+id = "custom-rule-2419"
+description = "Custom rule used to verify repeated config loads"
+regex = '''custom-secret-[0-9a-zA-Z]{16}'''
+keywords = ["custom-secret"]
+tags = ["key", "custom"]

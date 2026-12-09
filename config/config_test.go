@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -579,7 +580,6 @@ func TestTranslateExtend(t *testing.T) {
 func testTranslate(t *testing.T, test translateCase) {
 	t.Helper()
 	t.Cleanup(func() {
-		extendDepth = 0
 		viper.Reset()
 	})
 
@@ -668,5 +668,46 @@ func TestExtendedRuleKeywordsAreDowncase(t *testing.T) {
 			_, exists := cfg.Keywords[tt.expectedKeywords]
 			require.Truef(t, exists, "The expected keyword %s did not exist as a key of cfg.Keywords", tt.expectedKeywords)
 		})
+	}
+}
+
+// https://github.com/gitleaks/gitleaks/issues/2419
+// Loading a config that extends the default config must yield the full
+// extended rule set on every load in a process, not just the first two.
+// The old package-level extend depth counter was never reset, so the
+// third and later loads silently skipped extension and returned only
+// the rules defined in the custom config.
+func TestExtendDefaultRepeatedLoads(t *testing.T) {
+	// Number of rules in the embedded default config, plus the one
+	// custom rule in the test config.
+	viper.SetConfigType("toml")
+	err := viper.ReadConfig(strings.NewReader(DefaultConfig))
+	require.NoError(t, err)
+	var defaultVc ViperConfig
+	err = viper.Unmarshal(&defaultVc)
+	require.NoError(t, err)
+	defaultCfg, err := defaultVc.Translate()
+	require.NoError(t, err)
+	viper.Reset()
+
+	wantRules := len(defaultCfg.Rules) + 1
+
+	for i := 1; i <= 3; i++ {
+		viper.AddConfigPath(configPath)
+		viper.SetConfigName("valid/extend_use_default_repeated")
+		viper.SetConfigType("toml")
+		err := viper.ReadInConfig()
+		require.NoError(t, err)
+
+		var vc ViperConfig
+		err = viper.Unmarshal(&vc)
+		require.NoError(t, err)
+		cfg, err := vc.Translate()
+		require.NoError(t, err)
+
+		assert.Lenf(t, cfg.Rules, wantRules, "load %d: expected the full extended rule set", i)
+		_, ok := cfg.Rules["custom-rule-2419"]
+		assert.Truef(t, ok, "load %d: custom rule missing", i)
+		viper.Reset()
 	}
 }

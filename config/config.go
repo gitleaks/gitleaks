@@ -18,10 +18,6 @@ import (
 var (
 	//go:embed gitleaks.toml
 	DefaultConfig string
-
-	// use to keep track of how many configs we can extend
-	// yea I know, globals bad
-	extendDepth int
 )
 
 const maxExtendDepth = 2
@@ -107,6 +103,13 @@ type Extend struct {
 }
 
 func (vc *ViperConfig) Translate() (Config, error) {
+	// Each top-level load starts at depth 0 so that extension,
+	// validation, and targeted allowlists run for every config,
+	// not just the first ones loaded in this process.
+	return vc.translate(0)
+}
+
+func (vc *ViperConfig) translate(depth int) (Config, error) {
 	var (
 		keywords       = make(map[string]struct{})
 		orderedRules   []string
@@ -204,9 +207,9 @@ func (vc *ViperConfig) Translate() (Config, error) {
 		MinVersion:   vc.MinVersion,
 	}
 
-	if extendDepth > 0 {
+	if depth > 0 {
 		// annoying hack to set the current config with the extended path
-		// since if extendDepth > 0 we are operating an extended config.
+		// since if depth > 0 we are operating an extended config.
 		c.Path = vc.configPath
 	} else {
 		// I don't love this
@@ -241,18 +244,18 @@ func (vc *ViperConfig) Translate() (Config, error) {
 		}
 	}
 
-	currentExtendDepth := extendDepth
+	currentExtendDepth := depth
 	if maxExtendDepth != currentExtendDepth {
 		// disallow both usedefault and path from being set
 		if c.Extend.Path != "" && c.Extend.UseDefault {
 			return Config{}, errors.New("unable to load config due to extend.path and extend.useDefault being set")
 		}
 		if c.Extend.UseDefault {
-			if err := c.extendDefault(vc); err != nil {
+			if err := c.extendDefault(vc, depth); err != nil {
 				return Config{}, err
 			}
 		} else if c.Extend.Path != "" {
-			if err := c.extendPath(vc); err != nil {
+			if err := c.extendPath(vc, depth); err != nil {
 				return Config{}, err
 			}
 		}
@@ -372,8 +375,7 @@ func (c *Config) GetOrderedRules() []Rule {
 	return orderedRules
 }
 
-func (c *Config) extendDefault(parent *ViperConfig) error {
-	extendDepth++
+func (c *Config) extendDefault(parent *ViperConfig, depth int) error {
 	viper.SetConfigType("toml")
 	if err := viper.ReadConfig(strings.NewReader(DefaultConfig)); err != nil {
 		return fmt.Errorf("failed to load extended default config, err: %w", err)
@@ -382,7 +384,7 @@ func (c *Config) extendDefault(parent *ViperConfig) error {
 	if err := viper.Unmarshal(&defaultViperConfig); err != nil {
 		return fmt.Errorf("failed to load extended default config, err: %w", err)
 	}
-	cfg, err := defaultViperConfig.Translate()
+	cfg, err := defaultViperConfig.translate(depth + 1)
 	if err != nil {
 		return fmt.Errorf("failed to load extended default config, err: %w", err)
 
@@ -392,8 +394,7 @@ func (c *Config) extendDefault(parent *ViperConfig) error {
 	return nil
 }
 
-func (c *Config) extendPath(parent *ViperConfig) error {
-	extendDepth++
+func (c *Config) extendPath(parent *ViperConfig, depth int) error {
 	viper.SetConfigFile(c.Extend.Path)
 	if err := viper.ReadInConfig(); err != nil {
 		return fmt.Errorf("failed to load extended config, err: %w", err)
@@ -405,7 +406,7 @@ func (c *Config) extendPath(parent *ViperConfig) error {
 
 	extensionViperConfig.configPath = c.Extend.Path
 	logging.Debug().Msgf("extending config with %s", c.Extend.Path)
-	cfg, err := extensionViperConfig.Translate()
+	cfg, err := extensionViperConfig.translate(depth + 1)
 	if err != nil {
 		return fmt.Errorf("failed to load extended config, err: %w", err)
 	}
