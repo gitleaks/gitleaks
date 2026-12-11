@@ -1,6 +1,7 @@
 package report
 
 import (
+	"encoding/csv"
 	"os"
 	"path/filepath"
 	"testing"
@@ -74,4 +75,26 @@ func TestWriteCSV(t *testing.T) {
 			assert.Equal(t, wantStr, gotStr)
 		})
 	}
+}
+
+func TestWriteCSVWithLinkOnlyInLaterFinding(t *testing.T) {
+	file, err := os.Create(filepath.Join(t.TempDir(), "findings.csv"))
+	require.NoError(t, err)
+	defer file.Close()
+
+	const link = "https://example.com/repo/blob/commit/auth.py#L1"
+	reporter := CsvReporter{}
+	require.NoError(t, reporter.Write(file, []Finding{
+		{File: "config.py"},
+		{File: "auth.py", Link: link},
+	}))
+	_, err = file.Seek(0, 0)
+	require.NoError(t, err)
+
+	rows, err := csv.NewReader(file).ReadAll()
+	require.NoError(t, err)
+	require.Len(t, rows, 3)
+	assert.Equal(t, "Link", rows[0][len(rows[0])-1])
+	assert.Empty(t, rows[1][len(rows[1])-1])
+	assert.Equal(t, link, rows[2][len(rows[2])-1])
 }
