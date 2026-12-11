@@ -75,12 +75,21 @@ docker run -v ${path_to_host_folder_to_scan}:/path zricethezav/gitleaks:latest [
 # Docker (ghcr.io)
 docker pull ghcr.io/gitleaks/gitleaks:latest
 docker run -v ${path_to_host_folder_to_scan}:/path ghcr.io/gitleaks/gitleaks:latest [COMMAND] [OPTIONS] [SOURCE_PATH]
+```
 
-# From Source (make sure `go` is installed)
+### Build from source
+
+Install Git, Make, and a Go version that meets the `go` directive for your checkout. See the [Go installation guide](https://go.dev/doc/install) and [go.mod](go.mod).
+
+```bash
 git clone https://github.com/gitleaks/gitleaks.git
 cd gitleaks
+go version
 make build
+./gitleaks version
 ```
+
+The build fetches Go module dependencies and Git tags and writes the `gitleaks` executable to the repository root. If the build reports that `embed` or `io/fs` is missing, use `go version` to check for an older Go installation earlier on your `PATH`.
 
 ### Pre-Commit
 
