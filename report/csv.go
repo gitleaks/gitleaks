@@ -3,6 +3,7 @@ package report
 import (
 	"encoding/csv"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -38,8 +39,8 @@ func (r *CsvReporter) Write(w io.WriteCloser, findings []Finding) error {
 		"Fingerprint",
 		"Tags",
 	}
-	// A miserable attempt at "omitempty" so tests don't yell at me.
-	if findings[0].Link != "" {
+	hasLink := slices.ContainsFunc(findings, func(f Finding) bool { return f.Link != "" })
+	if hasLink {
 		columns = append(columns, "Link")
 	}
 
@@ -64,7 +65,7 @@ func (r *CsvReporter) Write(w io.WriteCloser, findings []Finding) error {
 			f.Fingerprint,
 			strings.Join(f.Tags, " "),
 		}
-		if findings[0].Link != "" {
+		if hasLink {
 			row = append(row, f.Link)
 		}
 
