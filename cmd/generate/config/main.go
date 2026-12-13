@@ -133,6 +133,7 @@ func main() {
 		rules.HashicorpField(),
 		rules.Heroku(),
 		rules.HerokuV2(),
+		rules.HetznerInferenceToken(),
 		rules.HubSpot(),
 		rules.HuggingFaceAccessToken(),
 		rules.HuggingFaceOrganizationApiToken(),
