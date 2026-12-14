@@ -349,11 +349,8 @@ func Detector(cmd *cobra.Command, cfg config.Config, source string) *detect.Dete
 	if reportPath != "" {
 		if reportPath != report.StdoutReportPath {
 			// Ensure the path is writable.
-			if f, err := os.Create(reportPath); err != nil {
+			if err := validateReportPathWritable(reportPath); err != nil {
 				logging.Fatal().Err(err).Msgf("Report path is not writable: %s", reportPath)
-			} else {
-				_ = f.Close()
-				_ = os.Remove(reportPath)
 			}
 		}
 
@@ -406,6 +403,50 @@ func Detector(cmd *cobra.Command, cfg config.Config, source string) *detect.Dete
 	}
 
 	return detector
+}
+
+// validateReportPathWritable reports whether a report can be written to
+// reportPath, without creating, truncating, or removing the path itself.
+// The previous os.Create + os.Remove probe replaced whatever node was at
+// the path: as root, --report-path /dev/null deleted the device node and
+// left a regular file behind, and /dev/stdout lost its symlink so the
+// report never reached stdout.
+func validateReportPathWritable(reportPath string) error {
+	info, err := os.Stat(reportPath)
+	switch {
+	case err == nil:
+		if info.IsDir() {
+			return fmt.Errorf("report path is a directory: %s", reportPath)
+		}
+		if !info.Mode().IsRegular() {
+			// Devices, FIFOs, and other non-regular files (e.g.
+			// /dev/null, /dev/stdout): opening them here could
+			// block (FIFO) or disturb the stream, so only check
+			// that the node exists. Writing the report surfaces
+			// any error.
+			return nil
+		}
+		// Open for writing without O_CREATE or O_TRUNC so the
+		// existing file, its contents, and any symlink pointing
+		// to it are left untouched.
+		f, err := os.OpenFile(reportPath, os.O_WRONLY, 0)
+		if err != nil {
+			return err
+		}
+		return f.Close()
+	case os.IsNotExist(err):
+		// The report file does not exist yet (or reportPath is a
+		// dangling symlink). Probe the parent directory with a
+		// temporary file instead of creating the report path.
+		f, err := os.CreateTemp(filepath.Dir(reportPath), ".gitleaks-report-check-*")
+		if err != nil {
+			return err
+		}
+		_ = f.Close()
+		return os.Remove(f.Name())
+	default:
+		return err
+	}
 }
 
 func bytesConvert(bytes uint64) string {
