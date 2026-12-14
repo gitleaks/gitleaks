@@ -18,6 +18,7 @@ var directoryCmd = &cobra.Command{
 	Use:     "dir [flags] [path]",
 	Aliases: []string{"file", "directory"},
 	Short:   "scan directories or files for secrets",
+	Args:    cobra.MaximumNArgs(1),
 	Run:     runDirectory,
 }
 
