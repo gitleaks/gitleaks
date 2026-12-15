@@ -93,6 +93,7 @@ func main() {
 		rules.FinicityAPIToken(),
 		rules.FlickrAccessToken(),
 		rules.FinnhubAccessToken(),
+		rules.FireworksAI(),
 		rules.FlutterwavePublicKey(),
 		rules.FlutterwaveSecretKey(),
 		rules.FlutterwaveEncKey(),
