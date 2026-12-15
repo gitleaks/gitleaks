@@ -97,6 +97,38 @@ func TestPathAllowed(t *testing.T) {
 	}
 }
 
+// Inline flags in one allowlist pattern must not change how the patterns
+// after it match once Validate combines them into a single expression.
+func TestAllowlistPatternFlagsDoNotLeak(t *testing.T) {
+	paths := Allowlist{Paths: []*regexp.Regexp{
+		regexp.MustCompile(`(?i)\.md$`),
+		regexp.MustCompile(`Secret\.txt$`),
+	}}
+	assert.NoError(t, paths.Validate())
+	assert.True(t, paths.PathAllowed("README.MD"))
+	assert.True(t, paths.PathAllowed("Secret.txt"))
+	assert.False(t, paths.PathAllowed("SECRET.TXT"))
+	assert.False(t, paths.PathAllowed("secret.txt"))
+
+	regexes := Allowlist{Regexes: []*regexp.Regexp{
+		regexp.MustCompile(`(?i)^example`),
+		regexp.MustCompile(`^AKIA[0-9A-Z]{16}$`),
+	}}
+	assert.NoError(t, regexes.Validate())
+	assert.True(t, regexes.RegexAllowed("EXAMPLE"))
+	assert.True(t, regexes.RegexAllowed("AKIA1234567890ABCDEF"))
+	assert.False(t, regexes.RegexAllowed("akia1234567890abcdef"))
+
+	multiline := Allowlist{Paths: []*regexp.Regexp{
+		regexp.MustCompile(`(?m)^foo$`),
+		regexp.MustCompile(`^bar$`),
+	}}
+	assert.NoError(t, multiline.Validate())
+	assert.True(t, multiline.PathAllowed("x\nfoo"))
+	assert.True(t, multiline.PathAllowed("bar"))
+	assert.False(t, multiline.PathAllowed("x\nbar"))
+}
+
 func TestValidate(t *testing.T) {
 	tests := map[string]struct {
 		input    Allowlist
