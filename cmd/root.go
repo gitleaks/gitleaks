@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -348,12 +349,8 @@ func Detector(cmd *cobra.Command, cfg config.Config, source string) *detect.Dete
 	reportPath := mustGetStringFlag(cmd, "report-path")
 	if reportPath != "" {
 		if reportPath != report.StdoutReportPath {
-			// Ensure the path is writable.
-			if f, err := os.Create(reportPath); err != nil {
+			if err := validateReportPath(reportPath); err != nil {
 				logging.Fatal().Err(err).Msgf("Report path is not writable: %s", reportPath)
-			} else {
-				_ = f.Close()
-				_ = os.Remove(reportPath)
 			}
 		}
 
@@ -471,7 +468,7 @@ func findingSummaryAndExit(detector *detect.Detector, findings []report.Finding,
 			file = os.Stdout
 		} else {
 			// Open the file.
-			if file, reportErr = os.Create(detector.ReportPath); reportErr != nil {
+			if file, reportErr = os.OpenFile(detector.ReportPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o666); reportErr != nil {
 				goto ReportEnd
 			}
 			defer func() {
@@ -545,4 +542,28 @@ func mustGetStringFlag(cmd *cobra.Command, name string) string {
 		logging.Fatal().Err(err).Msgf("could not get flag: %s", name)
 	}
 	return value
+}
+
+// validateReportPath verifies that reportPath can be opened for writing without
+// deleting or replacing an existing file, symlink, FIFO, or device node.
+func validateReportPath(reportPath string) error {
+	_, err := os.Lstat(reportPath)
+	if err == nil {
+		f, openErr := os.OpenFile(reportPath, os.O_WRONLY, 0)
+		if openErr != nil {
+			return openErr
+		}
+		return f.Close()
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+
+	f, createErr := os.OpenFile(reportPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+	if createErr != nil {
+		return createErr
+	}
+	_ = f.Close()
+	_ = os.Remove(reportPath)
+	return nil
 }
