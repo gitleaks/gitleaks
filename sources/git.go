@@ -25,12 +25,20 @@ import (
 
 var quotedOptPattern = regexp.MustCompile(`^(?:"[^"]+"|'[^']+')$`)
 
+// gitBinaryProbeSize is how many leading bytes git inspects for a NUL when
+// classifying content as binary. See buffer_is_binary (FIRST_FEW_BYTES).
+const gitBinaryProbeSize = 8000
+
 // GitCmd helps to work with Git's output.
 type GitCmd struct {
 	cmd         *exec.Cmd
 	diffFilesCh <-chan *gitdiff.File
 	errCh       <-chan error
 	repoPath    string
+	// staged is true when the command was created with NewGitDiffCmd(..., true).
+	// Staged diffs omit PatchHeader, so a binary marker is resolved by reading
+	// the index blob (`:path`) instead of skipping the file.
+	staged bool
 }
 
 // blobReader provides a ReadCloser interface git cat-file blob to fetch
@@ -168,6 +176,7 @@ func NewGitDiffCmdContext(ctx context.Context, source string, staged bool) (*Git
 		diffFilesCh: gitdiffFiles,
 		errCh:       errCh,
 		repoPath:    sourceClean,
+		staged:      staged,
 	}, nil
 }
 
@@ -324,13 +333,25 @@ func (s *Git) Fragments(ctx context.Context, yield FragmentsFunc) error {
 				continue
 			}
 
-			// skip non-archive binary files
+			// git diff prints "Binary files differ" for real binary content and
+			// also when core.bigFileThreshold or a -diff/binary attribute hides
+			// text. Archives are always read from the blob. Staged non-archives
+			// are read from the index and scanned when the blob is text, so a
+			// pre-commit hook cannot silently pass (#2337). A NUL in the first
+			// gitBinaryProbeSize bytes is git's own binary heuristic and is
+			// still skipped. git log scans keep skipping non-archive binaries
+			// (#1541).
+			scanStagedText := false
 			yieldAsArchive := false
 			if gitdiffFile.IsBinary {
-				if !isArchive(ctx, gitdiffFile.NewName) {
+				switch {
+				case isArchive(ctx, gitdiffFile.NewName):
+					yieldAsArchive = true
+				case s.Cmd.staged:
+					scanStagedText = true
+				default:
 					continue
 				}
-				yieldAsArchive = true
 			}
 
 			// Check if commit is allowed
@@ -361,6 +382,10 @@ func (s *Git) Fragments(ctx context.Context, yield FragmentsFunc) error {
 			wg.Add(1)
 			s.Sema.Go(func() error {
 				defer wg.Done()
+
+				if scanStagedText {
+					return s.stagedTextFragments(ctx, gitdiffFile.NewName, commitSHA, commitInfo, yield)
+				}
 
 				if yieldAsArchive {
 					blob, err := s.Cmd.NewBlobReaderContext(ctx, commitSHA, gitdiffFile.NewName)
@@ -428,6 +453,52 @@ func (s *Git) Fragments(ctx context.Context, yield FragmentsFunc) error {
 		wg.Wait()
 		return nil
 	}
+}
+
+// stagedTextFragments scans the index blob of a staged path that git
+// classified as binary. Text is classified that way by core.bigFileThreshold
+// or a -diff/binary attribute; skipping it would hide a secret from pre-commit.
+// The blob is the index copy (`:path`), not the worktree file.
+func (s *Git) stagedTextFragments(ctx context.Context, path, commitSHA string, commitInfo *CommitInfo, yield FragmentsFunc) error {
+	// An empty revision is `git cat-file blob :path` (stage 0 of the index).
+	blob, err := s.Cmd.NewBlobReaderContext(ctx, "", path)
+	if err != nil {
+		logging.Error().Err(err).Str("path", path).Msg("could not read staged blob")
+		return nil
+	}
+	defer func() {
+		if err := blob.Close(); err != nil {
+			logging.Debug().Err(err).Msg("blobReader.Close() returned an error")
+		}
+	}()
+
+	// Match git: a NUL in the first 8000 bytes means the content is binary.
+	// Slice to the bytes actually read. The unread tail of the buffer is
+	// zero-filled and would look like a NUL for every shorter file.
+	head := make([]byte, gitBinaryProbeSize)
+	n, err := io.ReadFull(blob, head)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		logging.Error().Err(err).Str("path", path).Msg("could not read staged blob")
+		return nil
+	}
+	head = head[:n]
+	if bytes.IndexByte(head, 0) >= 0 {
+		logging.Debug().Str("path", path).Msg("skipping binary file")
+		return nil
+	}
+
+	file := File{
+		Content:         io.MultiReader(bytes.NewReader(head), blob),
+		Path:            path,
+		Config:          s.Config,
+		MaxArchiveDepth: s.MaxArchiveDepth,
+	}
+
+	return file.Fragments(ctx, func(fragment Fragment, err error) error {
+		fragment.CommitSHA = commitSHA
+		fragment.CommitInfo = commitInfo
+		return yield(fragment, err)
+	})
 }
 
 // NewRemoteInfo builds a new RemoteInfo for generating finding links
