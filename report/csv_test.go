@@ -1,8 +1,10 @@
 package report
 
 import (
+	"encoding/csv"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -72,6 +74,62 @@ func TestWriteCSV(t *testing.T) {
 			wantStr := lineEndingReplacer.Replace(string(want))
 			gotStr := lineEndingReplacer.Replace(string(got))
 			assert.Equal(t, wantStr, gotStr)
+		})
+	}
+}
+
+func TestWriteCSVLinkColumn(t *testing.T) {
+	tests := []struct {
+		name       string
+		findings   []Finding
+		wantHeader string
+		wantLinks  []string
+	}{
+		{
+			name: "first finding without link keeps later links",
+			findings: []Finding{
+				{File: "config.py"},
+				{File: "auth.py", Link: "https://example.com/repo/blob/commit/auth.py#L1"},
+			},
+			wantHeader: "Link",
+			wantLinks:  []string{"", "https://example.com/repo/blob/commit/auth.py#L1"},
+		},
+		{
+			name: "no links omits link column",
+			findings: []Finding{
+				{File: "config.py"},
+				{File: "auth.py"},
+			},
+			wantHeader: "Tags",
+		},
+	}
+
+	reporter := CsvReporter{}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			tmpfile, err := os.Create(filepath.Join(t.TempDir(), "report.csv"))
+			require.NoError(t, err)
+			defer tmpfile.Close()
+
+			require.NoError(t, reporter.Write(tmpfile, test.findings))
+
+			got, err := os.ReadFile(tmpfile.Name())
+			require.NoError(t, err)
+
+			records, err := csv.NewReader(strings.NewReader(string(got))).ReadAll()
+			require.NoError(t, err)
+			require.Len(t, records, len(test.findings)+1)
+
+			header := records[0]
+			require.Equal(t, test.wantHeader, header[len(header)-1])
+
+			if test.wantHeader == "Link" {
+				for i, wantLink := range test.wantLinks {
+					row := records[i+1]
+					require.Len(t, row, len(header))
+					assert.Equal(t, wantLink, row[len(row)-1])
+				}
+			}
 		})
 	}
 }

@@ -38,8 +38,15 @@ func (r *CsvReporter) Write(w io.WriteCloser, findings []Finding) error {
 		"Fingerprint",
 		"Tags",
 	}
-	// A miserable attempt at "omitempty" so tests don't yell at me.
-	if findings[0].Link != "" {
+	hasLink := false
+	for _, f := range findings {
+		if f.Link != "" {
+			hasLink = true
+			break
+		}
+	}
+	// Only include the Link column when at least one finding has a link.
+	if hasLink {
 		columns = append(columns, "Link")
 	}
 
@@ -64,7 +71,7 @@ func (r *CsvReporter) Write(w io.WriteCloser, findings []Finding) error {
 			f.Fingerprint,
 			strings.Join(f.Tags, " "),
 		}
-		if findings[0].Link != "" {
+		if hasLink {
 			row = append(row, f.Link)
 		}
 
