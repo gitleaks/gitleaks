@@ -179,6 +179,11 @@ func (vc *ViperConfig) Translate() (Config, error) {
 			cr.RequiredRules = append(cr.RequiredRules, &requiredRule)
 		}
 
+		// Ensure the rule ID is unique so a rule cannot silently shadow
+		// (and drop) an earlier rule with the same ID.
+		if _, exists := rulesMap[cr.RuleID]; exists {
+			return Config{}, fmt.Errorf("rule ID '%s' is not unique", cr.RuleID)
+		}
 		orderedRules = append(orderedRules, cr.RuleID)
 		rulesMap[cr.RuleID] = cr
 	}

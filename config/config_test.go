@@ -105,6 +105,13 @@ func TestTranslate(t *testing.T) {
 			cfg:       Config{},
 			wantError: errors.New("discord-api-key: invalid regex secret group 5, max regex secret group 3"),
 		},
+		{
+			cfgName: "invalid/rule_duplicate_id",
+			cfg:     Config{},
+			wantError: errors.New(
+				"rule ID 'rule-duplicate-id' is not unique",
+			),
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.cfgName, func(t *testing.T) {

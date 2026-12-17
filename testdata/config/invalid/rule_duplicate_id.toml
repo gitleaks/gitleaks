@@ -1,0 +1,11 @@
+title = "gitleaks config"
+
+[[rules]]
+id = "rule-duplicate-id"
+description = "Rule one"
+regex = '''rule-one-[0-9]+'''
+
+[[rules]]
+id = "rule-duplicate-id"
+description = "Rule two"
+regex = '''rule-two-[0-9]+'''
