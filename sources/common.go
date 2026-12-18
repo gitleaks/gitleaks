@@ -42,6 +42,12 @@ func shouldSkipPath(cfg *config.Config, path string) bool {
 	}
 
 	for _, a := range cfg.Allowlists {
+		// With "AND", a path match alone does not allow the file unless the
+		// path is the only criterion; the detector evaluates the rest.
+		if a.MatchCondition == config.AllowlistMatchAnd &&
+			(len(a.Commits) > 0 || len(a.Regexes) > 0 || len(a.StopWords) > 0) {
+			continue
+		}
 		if a.PathAllowed(path) ||
 			// TODO: Remove this in v9.
 			// This is an awkward hack to mitigate https://github.com/gitleaks/gitleaks/issues/1641.
