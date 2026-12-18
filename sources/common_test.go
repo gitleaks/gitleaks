@@ -8,6 +8,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/zricethezav/gitleaks/v8/config"
+	"github.com/zricethezav/gitleaks/v8/regexp"
 )
 
 func Test_readUntilSafeBoundary(t *testing.T) {
@@ -67,6 +70,29 @@ func Test_readUntilSafeBoundary(t *testing.T) {
 			// Assert
 			t.Log(peekBuf.String())
 			require.Equal(t, c.expected, peekBuf.String())
+		})
+	}
+}
+
+func Test_shouldSkipPath(t *testing.T) {
+	paths := []*regexp.Regexp{regexp.MustCompile(`^config/`)}
+	regexes := []*regexp.Regexp{regexp.MustCompile(`^secret$`)}
+	cases := map[string]struct {
+		allowlist config.Allowlist
+		skip      bool
+	}{
+		"OR path":             {config.Allowlist{Paths: paths}, true},
+		"OR path and regex":   {config.Allowlist{Paths: paths, Regexes: regexes}, true},
+		"AND path only":       {config.Allowlist{MatchCondition: config.AllowlistMatchAnd, Paths: paths}, true},
+		"AND path and regex":  {config.Allowlist{MatchCondition: config.AllowlistMatchAnd, Paths: paths, Regexes: regexes}, false},
+		"AND path and stop":   {config.Allowlist{MatchCondition: config.AllowlistMatchAnd, Paths: paths, StopWords: []string{"x"}}, false},
+		"AND path and commit": {config.Allowlist{MatchCondition: config.AllowlistMatchAnd, Paths: paths, Commits: []string{"abc"}}, false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			a := tc.allowlist
+			cfg := &config.Config{Allowlists: []*config.Allowlist{&a}}
+			require.Equal(t, tc.skip, shouldSkipPath(cfg, "config/a.ts"))
 		})
 	}
 }
