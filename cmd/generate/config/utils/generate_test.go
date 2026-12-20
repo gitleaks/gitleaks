@@ -137,6 +137,22 @@ func TestGenerateSemiGenericRegex(t *testing.T) {
 				"example.com?api_key=xxx&other=yyy", // potentially valid
 			},
 		},
+		{
+			name:              "identifier may carry a type annotation before assignment",
+			identifiers:       []string{"api_key"},
+			secretRegex:       `[a-z]{3}`,
+			isCaseInsensitive: []bool{true, false},
+			validStrings: []string{
+				`api_key: str = "xxx"`,
+				`api_key: SecretStr = "xxx"`,
+				`api_key: Optional[str] = "xxx"`,
+				`api_key: str | None = "xxx"`,
+				`api_key: typing.Final[str] = "xxx"`,
+			},
+			invalidStrings: []string{
+				`api_key: some words here = "xxx"`,
+			},
+		},
 		// Note: these test cases do not necessarily prescribe the expected behavior of the function,
 		// but rather document the current behavior, to ensure that future changes are intentional.
 	}
