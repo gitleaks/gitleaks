@@ -21,9 +21,11 @@ const (
 	identifierPrefix                = `[\w.-]{0,50}?(?:`
 	identifierSuffix                = `)(?:[ \t\w.-]{0,20})[\s'"]{0,3}`
 
-	// commonly used assignment operators or function call
+	// commonly used assignment operators or function call; the first alternative
+	// allows a type annotation between the identifier and the assignment, as in
+	// Python (`api_key: str = "...") or Kotlin (`val apiKey: String = "...")
 	//language=regexp
-	operator = `(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)`
+	operator = `(?:[ \t]*:[ \t]*[A-Za-z_][\w.]*(?:\[[^\]\n]{0,40}\])?(?:[ \t]*\|[ \t]*[A-Za-z_][\w.]*(?:\[[^\]\n]{0,40}\])?)*[ \t]*=|=|>|:{1,3}=|\|\||:|=>|\?=|,)`
 
 	// boundaries for the secret
 	secretPrefixUnique = `\b(`
@@ -115,12 +117,14 @@ func GenerateSampleSecrets(identifier string, secret string) []string {
 		"go - backticks": "{i}Token := `{s}`",
 		"java":           "String {i}Token = \"{s}\";",
 		// TODO: "java - escaped quotes": `config.put("sasl.jaas.config", "org.apache.kafka.common.security.plain.PlainLoginModule required username=\"JDOE35\" {i}Token=\"{s}\""`,
-		// TODO:"kotlin - type":         "var {i}Token: string = \"{s}\"",
+		"kotlin - type":         "var {i}Token: String = \"{s}\"",
 		"kotlin - notype":     "var {i}Token = \"{s}\"",
 		"php - string concat": `${i}Token .= "{s}"`,
 		// TODO: "php - null coalesce":   `${i}Token ??= "{s}"`,
-		"python - single quote": "{i}Token = '{s}'",
-		"python - double quote": `{i}Token = "{s}"`,
+		"python - single quote":       "{i}Token = '{s}'",
+		"python - double quote":       `{i}Token = "{s}"`,
+		"python - type hint":          `{i}Token: str = "{s}"`,
+		"python - type hint optional": `{i}Token: Optional[str] = "{s}"`,
 		// "": "",
 
 		// Miscellaneous
