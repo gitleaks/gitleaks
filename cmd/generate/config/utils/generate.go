@@ -117,7 +117,7 @@ func GenerateSampleSecrets(identifier string, secret string) []string {
 		"go - backticks": "{i}Token := `{s}`",
 		"java":           "String {i}Token = \"{s}\";",
 		// TODO: "java - escaped quotes": `config.put("sasl.jaas.config", "org.apache.kafka.common.security.plain.PlainLoginModule required username=\"JDOE35\" {i}Token=\"{s}\""`,
-		"kotlin - type":         "var {i}Token: String = \"{s}\"",
+		"kotlin - type":       "var {i}Token: String = \"{s}\"",
 		"kotlin - notype":     "var {i}Token = \"{s}\"",
 		"php - string concat": `${i}Token .= "{s}"`,
 		// TODO: "php - null coalesce":   `${i}Token ??= "{s}"`,
