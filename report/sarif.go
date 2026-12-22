@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/zricethezav/gitleaks/v8/config"
+	"github.com/zricethezav/gitleaks/v8/version"
 )
 
 type SarifReporter struct {
@@ -35,11 +37,26 @@ func (r *SarifReporter) getRuns(findings []Finding) []Runs {
 	}
 }
 
+// getSemanticVersion returns the version reported for the gitleaks driver.
+// The SARIF spec (§3.19.12) describes semanticVersion as "a string
+// containing the tool component's version in a format that conforms to the
+// syntax and semantics specified by Semantic Versioning", and semver.org
+// does not allow a leading "v", so gitleaks' tag prefix is trimmed when a
+// version was injected via ldflags. Note that the placeholder used when no
+// version is injected (e.g. `go install`) also starts with a "v", so it is
+// returned untouched rather than passed through TrimPrefix.
+func getSemanticVersion() string {
+	if version.Version == version.DefaultMsg {
+		return version.Version
+	}
+	return strings.TrimPrefix(version.Version, "v")
+}
+
 func (r *SarifReporter) getTool() Tool {
 	tool := Tool{
 		Driver: Driver{
 			Name:            driver,
-			SemanticVersion: version,
+			SemanticVersion: getSemanticVersion(),
 			InformationUri:  "https://github.com/gitleaks/gitleaks",
 			Rules:           r.getRules(),
 		},
