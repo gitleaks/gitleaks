@@ -6,7 +6,7 @@
    "tool": {
     "driver": {
      "name": "gitleaks",
-     "semanticVersion": "v8.0.0",
+     "semanticVersion": "8.0.0",
      "informationUri": "https://github.com/gitleaks/gitleaks",
      "rules": [
       {
