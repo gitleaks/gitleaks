@@ -10,9 +10,12 @@ func SourceGraph() *config.Rule {
 	r := config.Rule{
 		RuleID:      "sourcegraph-access-token",
 		Description: "Sourcegraph is a code search and navigation engine.",
-		Regex:       utils.GenerateUniqueTokenRegex(`\b(sgp_(?:[a-fA-F0-9]{16}|local)_[a-fA-F0-9]{40}|sgp_[a-fA-F0-9]{40}|[a-fA-F0-9]{40})\b`, true),
-		Entropy:     3,
-		Keywords:    []string{"sgp_", "sourcegraph"},
+		Regex: utils.MergeRegexps(
+			utils.GenerateUniqueTokenRegex(`sgp_(?:[a-fA-F0-9]{16}|local)_[a-fA-F0-9]{40}|sgp_[a-fA-F0-9]{40}`, true),
+			utils.GenerateSemiGenericRegex([]string{"sourcegraph"}, `[a-fA-F0-9]{40}`, true),
+		),
+		Entropy:  3,
+		Keywords: []string{"sgp_", "sourcegraph"},
 	}
 
 	// validate
@@ -29,6 +32,7 @@ func SourceGraph() *config.Rule {
 		`sgp_652d9a2e48FC7E!FcDbEA1BC2E2A6CE23cFe7F7D`,                    // invalid character
 		`sgp_78Ad84a5B6e8A2fE5B_4085FB0ccaDDd29DB66Fd7FE9bA2C1cdCE8400CD`, // invalid length
 		`BcAeb6640ad7DAD46AD73687946Ce85047d5C9Bb`,
+		"Sourcegraph documentation\nrevision = \"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b\"",
 	}
 	return utils.Validate(r, tps, fps)
 }
