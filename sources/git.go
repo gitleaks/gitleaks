@@ -70,10 +70,15 @@ func NewGitLogCmd(source string, logOpts string) (*GitCmd, error) {
 // context to use for timeouts
 func NewGitLogCmdContext(ctx context.Context, source string, logOpts string) (*GitCmd, error) {
 	sourceClean := filepath.Clean(source)
-	var cmd *exec.Cmd
+	// Override user/repo git config options that alter commit headers or dates
+	// so go-gitdiff can reliably parse commit metadata.
+	args := []string{
+		"-C", sourceClean,
+		"-c", "format.pretty=medium",
+		"-c", "log.date=default",
+		"log", "-p", "-U0",
+	}
 	if logOpts != "" {
-		args := []string{"-C", sourceClean, "log", "-p", "-U0"}
-
 		// Ensure that the user-provided |logOpts| aren't wrapped in quotes.
 		// https://github.com/gitleaks/gitleaks/issues/1153
 		userArgs := strings.Split(logOpts, " ")
@@ -88,11 +93,10 @@ func NewGitLogCmdContext(ctx context.Context, source string, logOpts string) (*G
 		}
 
 		args = append(args, userArgs...)
-		cmd = exec.CommandContext(ctx, "git", args...)
 	} else {
-		cmd = exec.CommandContext(ctx, "git", "-C", sourceClean, "log", "-p", "-U0",
-			"--full-history", "--all", "--diff-filter=tuxdb")
+		args = append(args, "--full-history", "--all", "--diff-filter=tuxdb")
 	}
+	cmd := exec.CommandContext(ctx, "git", args...)
 
 	logging.Debug().Msgf("executing: %s", cmd.String())
 
