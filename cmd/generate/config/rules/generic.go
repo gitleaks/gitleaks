@@ -118,6 +118,19 @@ func GenericCredential() *config.Rule {
 					regexp.MustCompile(`\.inc$`),
 				},
 			},
+			{
+				// Cargo.lock lists a package's dependencies one per line, and two adjacent entries read
+				// as a key and its value. The entry is scoped to those lines, so a source URL holding a
+				// token is still reported, and to Cargo.lock, so every other rule still reads the file.
+				MatchCondition: config.AllowlistMatchAnd,
+				RegexTarget:    "line",
+				Regexes: []*regexp.Regexp{
+					regexp.MustCompile(`^\s*"[A-Za-z0-9_-]+(?: [0-9][^"]*)?",\s*"[A-Za-z0-9_-]+(?: [0-9][^"]*)?",?\s*$`),
+				},
+				Paths: []*regexp.Regexp{
+					regexp.MustCompile(`(?:^|/)Cargo\.lock$`),
+				},
+			},
 		},
 	}
 
@@ -277,6 +290,39 @@ jdbc.snowflake.url=`,
 		`SRCREV_moby = "43fc912ef59a83054ea7f6706df4d53a7dea4d80"`,
 		`LIC_FILES_CHKSUM = "file://${WORKDIR}/license.html;md5=5c94767cedb5d6987c902ac850ded2c6"`,
 	}
+	// cargoPackage is a Cargo.lock package entry, its dependency list written one name per line.
+	cargoPackage := func(name, source string, dependencies ...string) string {
+		entry := "[[package]]\nname = \"" + name + "\"\nversion = \"0.1.0\"\nsource = \"" + source + "\"\ndependencies = [\n"
+		for _, d := range dependencies {
+			entry += " \"" + d + "\",\n"
+		}
+		return entry + "]\n"
+	}
+	cargoDependencies := cargoPackage("libcrux-ml-kem", "registry+https://github.com/rust-lang/crates.io-index",
+		"hax-lib",
+		"libcrux-intrinsics",
+		"libcrux-platform",
+		"libcrux-secrets", // gitleaks:allow
+		"libcrux-sha3",
+		"libcrux-traits 0.0.4",
+	)
+	cargoSourceToken := cargoPackage("internal",
+		"registry+https://example.com/index?access_token="+newPlausibleSecret(`[a-zA-Z0-9]{32}`),
+		"libcrux-secrets", // gitleaks:allow
+		"libcrux-sha3",
+	)
+	pathTps := map[string]string{
+		// The same list outside a Cargo.lock is not exempt.
+		"deps.txt": cargoDependencies,
+		// A token in a Cargo.lock source URL is still reported.
+		"Cargo.lock": cargoSourceToken,
+	}
+	pathFps := map[string]string{
+		"Cargo.lock":            cargoDependencies,
+		"crates/app/Cargo.lock": cargoDependencies,
+	}
+	utils.ValidateWithPaths(r, pathTps, pathFps)
+
 	return utils.Validate(r, tps, fps)
 }
 
