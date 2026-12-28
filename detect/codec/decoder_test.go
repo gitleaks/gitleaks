@@ -142,3 +142,16 @@ func TestDecode(t *testing.T) {
 		})
 	}
 }
+
+func TestDecodeUnicodeMixedFormats(t *testing.T) {
+	got := decodeUnicode(`U+0061 U+0062 \u0063\u0064`)
+	want := "abcd"
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	got2 := decodeUnicode(`U+0061 \u0062`)
+	want2 := "ab"
+	if got2 != want2 {
+		t.Fatalf("got %q, want %q", got2, want2)
+	}
+}
