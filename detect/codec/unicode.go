@@ -28,33 +28,30 @@ const maxBytesPerRune = 4
 
 // decodeUnicode decodes Unicode escape sequences in the given string
 func decodeUnicode(encodedValue string) string {
-	// First, check if we have a continuous sequence of Unicode code points
+	matchedMulti := false
+	// First, decode continuous sequences of Unicode code points (U+XXXX format)
 	if matches := unicodeMultiCodePointPat.FindAllString(encodedValue, -1); len(matches) > 0 {
-		// For each detected sequence of code points
+		matchedMulti = true
 		for _, match := range matches {
-			// Decode the entire sequence at once
 			decodedSequence := decodeMultiCodePoint(match)
-
-			// If we successfully decoded something, replace it in the original string
 			if decodedSequence != "" && decodedSequence != match {
 				encodedValue = strings.Replace(encodedValue, match, decodedSequence, 1)
 			}
 		}
-		return encodedValue
 	}
 
-	// Next, check if we have a continuous sequence of escape sequences
+	// Next, decode continuous sequences of escape sequences (\uXXXX format)
 	if matches := unicodeMultiEscapePat.FindAllString(encodedValue, -1); len(matches) > 0 {
-		// For each detected sequence of escape sequences
+		matchedMulti = true
 		for _, match := range matches {
-			// Decode the entire sequence at once
 			decodedSequence := decodeMultiEscape(match)
-
-			// If we successfully decoded something, replace it in the original string
 			if decodedSequence != "" && decodedSequence != match {
 				encodedValue = strings.Replace(encodedValue, match, decodedSequence, 1)
 			}
 		}
+	}
+
+	if matchedMulti {
 		return encodedValue
 	}
 
