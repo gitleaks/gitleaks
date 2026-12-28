@@ -2126,6 +2126,15 @@ regexes = [
     '''LIC_FILES_CHKSUM[^=]*=\s*"[^"]+''',
     '''SRC[^=]*=\s*"[a-zA-Z0-9]+''',
 ]
+[[rules.allowlists]]
+condition = "AND"
+paths = [
+    '''(?:^|/)Cargo\.lock$''',
+]
+regexTarget = "line"
+regexes = [
+    '''^\s*"[A-Za-z0-9_-]+(?: [0-9][^"]*)?",\s*"[A-Za-z0-9_-]+(?: [0-9][^"]*)?",?\s*$''',
+]
 
 [[rules]]
 id = "github-app-token"
