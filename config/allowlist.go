@@ -124,7 +124,7 @@ func (a *Allowlist) CommitAllowed(c string) (bool, string) {
 		}
 	} else if len(a.Commits) > 0 {
 		for _, commit := range a.Commits {
-			if commit == c {
+			if strings.EqualFold(commit, c) {
 				return true, c
 			}
 		}
@@ -170,8 +170,9 @@ func (a *Allowlist) ContainsStopWord(s string) (bool, string) {
 		}
 	} else if len(a.StopWords) > 0 {
 		for _, stopWord := range a.StopWords {
-			if strings.Contains(s, stopWord) {
-				return true, stopWord
+			lowerStopWord := strings.ToLower(stopWord)
+			if strings.Contains(s, lowerStopWord) {
+				return true, lowerStopWord
 			}
 		}
 	}
