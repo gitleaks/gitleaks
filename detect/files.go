@@ -11,7 +11,7 @@ import (
 	"github.com/zricethezav/gitleaks/v8/sources"
 )
 
-// DetectFiles runs detections against a chanel of scan targets
+// DetectFiles runs detections against a channel of scan targets
 //
 // Deprecated: Use sources.Files and Detector.DetectSource instead
 func (d *Detector) DetectFiles(scanTargets <-chan sources.ScanTarget) ([]report.Finding, error) {
