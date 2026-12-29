@@ -38,11 +38,27 @@ func TestCommitAllowed(t *testing.T) {
 			commit:        "",
 			commitAllowed: false,
 		},
+		{
+			allowlist: Allowlist{
+				Commits: []string{"CommitA"},
+			},
+			commit:        "commita",
+			commitAllowed: true,
+		},
 	}
 	for _, tt := range tests {
 		isAllowed, _ := tt.allowlist.CommitAllowed(tt.commit)
 		assert.Equal(t, tt.commitAllowed, isAllowed)
 	}
+}
+
+func TestContainsStopWordUnvalidatedCaseInsensitive(t *testing.T) {
+	a := Allowlist{
+		StopWords: []string{"EXAMPLE"},
+	}
+	ok, word := a.ContainsStopWord("myexampletoken")
+	assert.True(t, ok)
+	assert.Equal(t, "example", word)
 }
 
 func TestRegexAllowed(t *testing.T) {
