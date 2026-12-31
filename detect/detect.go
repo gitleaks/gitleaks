@@ -281,7 +281,11 @@ func (d *Detector) DetectContext(ctx context.Context, fragment Fragment) []repor
 
 	var (
 		findings []report.Finding
-		logger   = func() zerolog.Logger {
+		// Findings suppressed by an allowlist for a specific rule. These are
+		// not reported, but they still suppress a generic finding for the
+		// same secret so it does not resurface under the generic rule.
+		suppressed []report.Finding
+		logger     = func() zerolog.Logger {
 			l := logging.With().Str("path", fragment.FilePath)
 			if fragment.CommitSHA != "" {
 				l = l.Str("commit", fragment.CommitSHA)
@@ -303,6 +307,10 @@ func (d *Detector) DetectContext(ctx context.Context, fragment Fragment) []repor
 		event.Msg("skipping file: global allowlist")
 		return findings
 	}
+
+	// Suppressed findings only matter when a generic rule could report
+	// the same secret again.
+	collectSuppressed := hasGenericRule(d.Config)
 
 	// setup variables to handle different decoding passes
 	currentRaw := fragment.Raw
@@ -332,14 +340,18 @@ ScanLoop:
 					if len(rule.Keywords) == 0 {
 						// if no keywords are associated with the rule always scan the
 						// fragment using the rule
-						findings = append(findings, d.detectRule(fragment, currentRaw, rule, encodedSegments)...)
+						ruleFindings, ruleSuppressed := d.detectRuleWithSuppressed(fragment, currentRaw, rule, encodedSegments, collectSuppressed)
+						findings = append(findings, ruleFindings...)
+						suppressed = append(suppressed, ruleSuppressed...)
 						continue
 					}
 
 					// check if keywords are in the fragment
 					for _, k := range rule.Keywords {
 						if _, ok := keywords[strings.ToLower(k)]; ok {
-							findings = append(findings, d.detectRule(fragment, currentRaw, rule, encodedSegments)...)
+							ruleFindings, ruleSuppressed := d.detectRuleWithSuppressed(fragment, currentRaw, rule, encodedSegments, collectSuppressed)
+							findings = append(findings, ruleFindings...)
+							suppressed = append(suppressed, ruleSuppressed...)
 							break
 						}
 					}
@@ -364,14 +376,38 @@ ScanLoop:
 		}
 	}
 
-	return filter(findings, d.Redact)
+	return filter(findings, suppressed, d.Redact)
+}
+
+// hasGenericRule reports whether the config contains a generic rule that
+// could report a secret already covered by a more specific rule.
+func hasGenericRule(cfg config.Config) bool {
+	for ruleID := range cfg.Rules {
+		if isGenericRule(ruleID) {
+			return true
+		}
+	}
+	return false
 }
 
 // detectRule scans the given fragment for the given rule and returns a list of findings
 func (d *Detector) detectRule(fragment Fragment, currentRaw string, r config.Rule, encodedSegments []*codec.EncodedSegment) []report.Finding {
+	findings, _ := d.detectRuleWithSuppressed(fragment, currentRaw, r, encodedSegments, false)
+	return findings
+}
+
+// detectRuleWithSuppressed is like detectRule, but it also returns findings
+// that were suppressed by an allowlist when collectSuppressed is set. The
+// caller uses those to keep a generic rule from reporting the same secret
+// that a more specific rule already allowlisted.
+func (d *Detector) detectRuleWithSuppressed(fragment Fragment, currentRaw string, r config.Rule, encodedSegments []*codec.EncodedSegment, collectSuppressed bool) ([]report.Finding, []report.Finding) {
 	var (
-		findings []report.Finding
-		logger   = func() zerolog.Logger {
+		findings   []report.Finding
+		suppressed []report.Finding
+		// The whole fragment is allowlisted for this rule by path or
+		// commit. Keep scanning so the suppressed secrets are known.
+		ruleAllowed bool
+		logger      = func() zerolog.Logger {
 			l := logging.With().Str("rule-id", r.RuleID).Str("path", fragment.FilePath)
 			if fragment.CommitSHA != "" {
 				l = l.Str("commit", fragment.CommitSHA)
@@ -381,13 +417,17 @@ func (d *Detector) detectRule(fragment Fragment, currentRaw string, r config.Rul
 	)
 
 	if r.SkipReport && !fragment.InheritedFromFinding {
-		return findings
+		return findings, suppressed
 	}
 
 	// check if commit or file is allowed for this rule.
 	if isAllowed, event := checkCommitOrPathAllowed(logger, fragment, r.Allowlists); isAllowed {
-		event.Msg("skipping file: rule allowlist")
-		return findings
+		if !collectSuppressed || isGenericRule(r.RuleID) {
+			event.Msg("skipping file: rule allowlist")
+			return findings, suppressed
+		}
+		ruleAllowed = true
+		event.Msg("skipping findings: rule allowlist")
 	}
 
 	if r.Path != nil {
@@ -410,21 +450,24 @@ func (d *Detector) detectRule(fragment Fragment, currentRaw string, r config.Rul
 					finding.Link = createScmLink(fragment.CommitInfo.Remote, finding)
 					finding.Message = fragment.CommitInfo.Message
 				}
-				return append(findings, finding)
+				if ruleAllowed {
+					return findings, suppressed
+				}
+				return append(findings, finding), suppressed
 			}
 		} else {
 			// if path is set _and_ a regex is set, then we need to check both
 			// so if the path does not match, then we should return early and not
 			// consider the regex
 			if !(r.Path.MatchString(fragment.FilePath) || (fragment.WindowsFilePath != "" && r.Path.MatchString(fragment.WindowsFilePath))) {
-				return findings
+				return findings, suppressed
 			}
 		}
 	}
 
 	// if path only rule, skip content checks
 	if r.Regex == nil {
-		return findings
+		return findings, suppressed
 	}
 
 	// if flag configure and raw data size bigger then the flag
@@ -435,13 +478,13 @@ func (d *Detector) detectRule(fragment Fragment, currentRaw string, r config.Rul
 				Int("size", rawLength).
 				Int("max-size", d.MaxTargetMegaBytes).
 				Msg("skipping fragment: size")
-			return findings
+			return findings, suppressed
 		}
 	}
 
 	matches := r.Regex.FindAllStringIndex(currentRaw, -1)
 	if len(matches) == 0 {
-		return findings
+		return findings, suppressed
 	}
 
 	// TODO profile this, probably should replace with something more efficient
@@ -556,12 +599,22 @@ func (d *Detector) detectRule(fragment Fragment, currentRaw string, r config.Rul
 		// check if the result matches any of the global allowlists.
 		if isAllowed, event := checkFindingAllowed(logger, finding, fragment, currentLine, d.Config.Allowlists); isAllowed {
 			event.Msg("skipping finding: global allowlist")
+			if collectSuppressed {
+				suppressed = append(suppressed, finding)
+			}
 			continue
 		}
 
 		// check if the result matches any of the rule allowlists.
 		if isAllowed, event := checkFindingAllowed(logger, finding, fragment, currentLine, r.Allowlists); isAllowed {
 			event.Msg("skipping finding: rule allowlist")
+			if collectSuppressed {
+				suppressed = append(suppressed, finding)
+			}
+			continue
+		}
+		if ruleAllowed {
+			suppressed = append(suppressed, finding)
 			continue
 		}
 		findings = append(findings, finding)
@@ -569,11 +622,11 @@ func (d *Detector) detectRule(fragment Fragment, currentRaw string, r config.Rul
 
 	// Handle required rules (multi-part rules)
 	if fragment.InheritedFromFinding || len(r.RequiredRules) == 0 {
-		return findings
+		return findings, suppressed
 	}
 
 	// Process required rules and create findings with auxiliary findings
-	return d.processRequiredRules(fragment, currentRaw, r, encodedSegments, findings, logger)
+	return d.processRequiredRules(fragment, currentRaw, r, encodedSegments, findings, logger), suppressed
 }
 
 // processRequiredRules handles the logic for multi-part rules with auxiliary findings
