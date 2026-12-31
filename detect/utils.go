@@ -133,25 +133,46 @@ func shannonEntropy(data string) (entropy float64) {
 	return entropy
 }
 
-// filter will dedupe and redact findings
-func filter(findings []report.Finding, redact uint) []report.Finding {
+func isGenericRule(ruleID string) bool {
+	return strings.Contains(strings.ToLower(ruleID), "generic")
+}
+
+// genericDuplicate returns a finding from a more specific rule that covers
+// the same secret as the generic finding f, if there is one.
+func genericDuplicate(f report.Finding, candidates []report.Finding) (report.Finding, bool) {
+	for _, candidate := range candidates {
+		if candidate.RuleID == f.RuleID || isGenericRule(candidate.RuleID) {
+			continue
+		}
+		if f.StartLine == candidate.StartLine &&
+			f.File == candidate.File &&
+			f.Commit == candidate.Commit &&
+			strings.Contains(candidate.Secret, f.Secret) {
+			return candidate, true
+		}
+	}
+	return report.Finding{}, false
+}
+
+// filter will dedupe and redact findings. A generic finding is dropped when
+// a more specific rule found the same secret, including when that finding
+// was suppressed by an allowlist: allowlisting the specific rule should not
+// make the same secret resurface as a generic finding.
+func filter(findings []report.Finding, suppressed []report.Finding, redact uint) []report.Finding {
 	var retFindings []report.Finding
 	for _, f := range findings {
 		include := true
-		if strings.Contains(strings.ToLower(f.RuleID), "generic") {
-			for _, fPrime := range findings {
-				if f.StartLine == fPrime.StartLine &&
-					f.Commit == fPrime.Commit &&
-					f.RuleID != fPrime.RuleID &&
-					strings.Contains(fPrime.Secret, f.Secret) &&
-					!strings.Contains(strings.ToLower(fPrime.RuleID), "generic") {
-
-					genericMatch := strings.ReplaceAll(f.Match, f.Secret, "REDACTED")
-					betterMatch := strings.ReplaceAll(fPrime.Match, fPrime.Secret, "REDACTED")
-					logging.Trace().Msgf("skipping %s finding (%s), %s rule takes precedence (%s)", f.RuleID, genericMatch, fPrime.RuleID, betterMatch)
-					include = false
-					break
-				}
+		if isGenericRule(f.RuleID) && f.Secret != "" {
+			if fPrime, ok := genericDuplicate(f, findings); ok {
+				genericMatch := strings.ReplaceAll(f.Match, f.Secret, "REDACTED")
+				betterMatch := strings.ReplaceAll(fPrime.Match, fPrime.Secret, "REDACTED")
+				logging.Trace().Msgf("skipping %s finding (%s), %s rule takes precedence (%s)", f.RuleID, genericMatch, fPrime.RuleID, betterMatch)
+				include = false
+			} else if fPrime, ok := genericDuplicate(f, suppressed); ok {
+				genericMatch := strings.ReplaceAll(f.Match, f.Secret, "REDACTED")
+				betterMatch := strings.ReplaceAll(fPrime.Match, fPrime.Secret, "REDACTED")
+				logging.Trace().Msgf("skipping %s finding (%s), %s rule finding was allowlisted (%s)", f.RuleID, genericMatch, fPrime.RuleID, betterMatch)
+				include = false
 			}
 		}
 

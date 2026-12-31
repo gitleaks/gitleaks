@@ -2771,3 +2771,112 @@ func TestWindowsFileSeparator_RuleAllowlistPaths(t *testing.T) {
 		})
 	}
 }
+
+// TestDetectAllowlistedRuleSuppressesGeneric covers a secret that is found by
+// both a specific rule and a generic rule. Allowlisting the specific rule
+// must not make the same secret resurface as a generic finding.
+func TestDetectAllowlistedRuleSuppressesGeneric(t *testing.T) {
+	allowlisted := "ghp_aB3dF6hJkL9mNpQrStUvWxYz0123456789AB"
+	other := "ghp_Z9y8X7w6V5u4T3s2R1q0P9o8N7m6L5k4J3h2"
+
+	tests := map[string]struct {
+		allowlist   *config.Allowlist
+		raw         string
+		filePath    string
+		commitSHA   string
+		wantRuleIDs []string
+	}{
+		"regex allowlist suppresses generic finding": {
+			allowlist: &config.Allowlist{
+				Regexes: []*regexp.Regexp{regexp.MustCompile(allowlisted)},
+			},
+			raw:      `gh_token = "` + allowlisted + `"`,
+			filePath: "creds.txt",
+		},
+		"stopword allowlist suppresses generic finding": {
+			allowlist: &config.Allowlist{
+				StopWords: []string{"aB3dF6"},
+			},
+			raw:      `gh_token = "` + allowlisted + `"`,
+			filePath: "creds.txt",
+		},
+		"path allowlist suppresses generic finding": {
+			allowlist: &config.Allowlist{
+				Paths: []*regexp.Regexp{regexp.MustCompile(`creds\.txt$`)},
+			},
+			raw:      `gh_token = "` + allowlisted + `"`,
+			filePath: "creds.txt",
+		},
+		"path allowlist does not suppress other files": {
+			allowlist: &config.Allowlist{
+				Paths: []*regexp.Regexp{regexp.MustCompile(`creds\.txt$`)},
+			},
+			raw:         `gh_token = "` + allowlisted + `"`,
+			filePath:    "other.txt",
+			wantRuleIDs: []string{"github-pat"},
+		},
+		"token that is not allowlisted is still reported once": {
+			allowlist: &config.Allowlist{
+				Regexes: []*regexp.Regexp{regexp.MustCompile(allowlisted)},
+			},
+			raw:         `gh_token = "` + other + `"`,
+			filePath:    "creds.txt",
+			wantRuleIDs: []string{"github-pat"},
+		},
+		"other generic secret is still reported": {
+			allowlist: &config.Allowlist{
+				Regexes: []*regexp.Regexp{regexp.MustCompile(allowlisted)},
+			},
+			raw: "gh_token = \"" + allowlisted + "\"\n" +
+				`api_key = "xK9fLm2QpZ7rTbW4vN8s"`,
+			filePath:    "creds.txt",
+			wantRuleIDs: []string{"generic-api-key"},
+		},
+		"commit allowlist suppresses generic finding": {
+			allowlist: &config.Allowlist{
+				Commits: []string{"a060c9d2d5e90c992763f1bd4c3cd2a6f121241b"},
+			},
+			raw:       `gh_token = "` + allowlisted + `"`,
+			filePath:  "creds.txt",
+			commitSHA: "a060c9d2d5e90c992763f1bd4c3cd2a6f121241b",
+		},
+		"commit allowlist does not suppress other commits": {
+			allowlist: &config.Allowlist{
+				Commits: []string{"a060c9d2d5e90c992763f1bd4c3cd2a6f121241b"},
+			},
+			raw:         `gh_token = "` + allowlisted + `"`,
+			filePath:    "creds.txt",
+			commitSHA:   "41edf1f7f612199f401ccfc3144c2ebd0d7aeb48",
+			wantRuleIDs: []string{"github-pat"},
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			require.NoError(t, tt.allowlist.Validate())
+			cfg := config.Config{
+				Keywords: map[string]struct{}{},
+				Rules: map[string]config.Rule{
+					"generic-api-key": {
+						RuleID:      "generic-api-key",
+						Regex:       regexp.MustCompile(`(?i)(?:token|api_key)\s*=\s*"([0-9a-zA-Z_]{10,})"`),
+						SecretGroup: 1,
+					},
+					"github-pat": {
+						RuleID:     "github-pat",
+						Regex:      regexp.MustCompile(`ghp_[0-9a-zA-Z]{36}`),
+						Allowlists: []*config.Allowlist{tt.allowlist},
+					},
+				},
+			}
+			d := NewDetector(cfg)
+			findings := d.Detect(Fragment{Raw: tt.raw, FilePath: tt.filePath, CommitSHA: tt.commitSHA})
+
+			var ruleIDs []string
+			for _, finding := range findings {
+				ruleIDs = append(ruleIDs, finding.RuleID)
+			}
+			assert.ElementsMatch(t, tt.wantRuleIDs, ruleIDs)
+		})
+	}
+}
