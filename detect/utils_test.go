@@ -106,6 +106,19 @@ func Test_createScmLink(t *testing.T) {
 			},
 			want: "https://gitlab.com/example-org/example-group/gitleaks/blob/63410f74e23a4e51e1f60b9feb073b5d325af878/.vscode/launchSettings.json#L6-8",
 		},
+		"gitlab - markdown": {
+			remote: &sources.RemoteInfo{
+				Platform: scm.GitLabPlatform,
+				Url:      "https://gitlab.com/example-org/example-group/gitleaks",
+			},
+			finding: report.Finding{
+				Commit:    "1fc8961d172f39ffb671766e472aa76f8d713e87",
+				File:      "docs/guides/ecosystem/discordjs.MD",
+				StartLine: 34,
+				EndLine:   34,
+			},
+			want: "https://gitlab.com/example-org/example-group/gitleaks/blob/1fc8961d172f39ffb671766e472aa76f8d713e87/docs/guides/ecosystem/discordjs.MD?plain=1#L34",
+		},
 
 		// Azure DevOps
 		"azuredevops - single line": {

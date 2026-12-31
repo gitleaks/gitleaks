@@ -53,6 +53,10 @@ func createScmLink(remote *sources.RemoteInfo, finding report.Finding) string {
 		if hasInnerPath {
 			return link
 		}
+		ext := strings.ToLower(filepath.Ext(filePath))
+		if ext == ".ipynb" || ext == ".md" {
+			link += "?plain=1"
+		}
 		if finding.StartLine != 0 {
 			link += fmt.Sprintf("#L%d", finding.StartLine)
 		}
