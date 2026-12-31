@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/zricethezav/gitleaks/v8/config"
+	"github.com/zricethezav/gitleaks/v8/version"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -81,6 +82,28 @@ func TestWriteSarif(t *testing.T) {
 			wantStr := lineEndingReplacer.Replace(string(want))
 			gotStr := lineEndingReplacer.Replace(string(got))
 			assert.Equal(t, wantStr, gotStr)
+		})
+	}
+}
+
+func TestSemanticVersion(t *testing.T) {
+	original := version.Version
+	t.Cleanup(func() { version.Version = original })
+
+	tests := []struct {
+		name     string
+		injected string
+		expected string
+	}{
+		{name: "without prefix", injected: "8.30.1", expected: "8.30.1"},
+		{name: "with v prefix", injected: "v8.30.1", expected: "8.30.1"},
+		{name: "not injected", injected: version.DefaultMsg, expected: ""},
+		{name: "empty", injected: "", expected: ""},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			version.Version = test.injected
+			assert.Equal(t, test.expected, semanticVersion())
 		})
 	}
 }
