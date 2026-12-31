@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/zricethezav/gitleaks/v8/config"
+	"github.com/zricethezav/gitleaks/v8/version"
 )
 
 type SarifReporter struct {
@@ -39,7 +41,7 @@ func (r *SarifReporter) getTool() Tool {
 	tool := Tool{
 		Driver: Driver{
 			Name:            driver,
-			SemanticVersion: version,
+			SemanticVersion: semanticVersion(),
 			InformationUri:  "https://github.com/gitleaks/gitleaks",
 			Rules:           r.getRules(),
 		},
@@ -51,6 +53,19 @@ func (r *SarifReporter) getTool() Tool {
 	}
 
 	return tool
+}
+
+// semanticVersion returns the build version in the form the SARIF spec
+// expects for driver.semanticVersion: a Semantic Versioning string with no
+// leading "v". Release builds inject the version without the prefix while
+// other builds (Dockerfile, Makefile) inject it with one, so both are
+// accepted. When no version was injected at build time it returns an empty
+// string and the field is omitted from the report.
+func semanticVersion() string {
+	if version.Version == "" || version.Version == version.DefaultMsg {
+		return ""
+	}
+	return strings.TrimPrefix(version.Version, "v")
 }
 
 func hasEmptyRules(tool Tool) bool {
@@ -161,7 +176,7 @@ type Rules struct {
 
 type Driver struct {
 	Name            string  `json:"name"`
-	SemanticVersion string  `json:"semanticVersion"`
+	SemanticVersion string  `json:"semanticVersion,omitempty"`
 	InformationUri  string  `json:"informationUri"`
 	Rules           []Rules `json:"rules"`
 }
