@@ -82,3 +82,25 @@ func TestMaskSecret(t *testing.T) {
 		})
 	}
 }
+
+func TestRedactRequiredFindings(t *testing.T) {
+	f := Finding{
+		Match:  "line containing secret",
+		Secret: "secret",
+	}
+	f.AddRequiredFindings([]*RequiredFinding{
+		{RuleID: "required-rule", Match: "other line with auxsecret", Secret: "auxsecret"},
+	})
+	f.Redact(100)
+	assert.Equal(t, "REDACTED", f.Secret)
+	assert.Equal(t, 1, len(f.requiredFindings))
+	assert.Equal(t, "REDACTED", f.requiredFindings[0].Secret)
+	assert.Equal(t, "other line with REDACTED", f.requiredFindings[0].Match)
+}
+
+func TestRedactEmptySecret(t *testing.T) {
+	f := Finding{Match: "line containing", Secret: ""}
+	f.Redact(100)
+	assert.Equal(t, "", f.Secret)
+	assert.Equal(t, "line containing", f.Match)
+}
