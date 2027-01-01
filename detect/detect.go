@@ -189,7 +189,7 @@ func (d *Detector) AddGitleaksIgnore(gitleaksIgnorePath string) error {
 		}
 		d.gitleaksIgnore[strings.Join(s, ":")] = struct{}{}
 	}
-	return nil
+	return scanner.Err()
 }
 
 // DetectBytes scans the given bytes and returns a list of findings
